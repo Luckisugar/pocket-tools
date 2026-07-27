@@ -1,0 +1,10 @@
+﻿{
+  "Name": "Disable layout hotkeys only",
+  "Description": "Does not change languages or keyboards. Only turns off language/layout hotkeys.",
+  "Mode": "HotkeysOnly",
+  "LanguageTag": "en-US",
+  "KeyboardLayoutId": "00000409",
+  "DisableHotkeys": true,
+  "ClearSubstitutes": false,
+  "FixDefault": false
+}
