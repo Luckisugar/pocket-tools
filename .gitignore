@@ -6,3 +6,7 @@ last-error.txt
 __pycache__/
 .DS_Store
 Thumbs.db
+
+dist/
+release/
+
