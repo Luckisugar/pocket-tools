@@ -1,87 +1,83 @@
-English - US
-# Video to Audio
+<div align="center">
 
-Free interactive tool that extracts audio from videos. Built for VFX workflows and FL Studio cleanup.
+# video-to-audio
 
-**Made by ttv drigotine**
+### Pull audio out of huge videos for FL Studio / cleanup — offline
 
-## Quick start
+Interactive wizard. Nested folders. EN + PT-BR. WAV-friendly for Edison denoise.
 
-1. Double-click **`START TOOL.bat`**, You can also run `python -m video_to_audio`..
-2. **First thing**: choose your language (English or Português do Brasil).
-3. Follow the on-screen steps
-3. Place folders or videos into **`VIDEO IN`** folder, if it doesn't exist, the tool will make it
-4. Grab extracted audio from **`AUDIO OUT`** folder, if it doesn't exist, the tool will make it
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![UI](https://img.shields.io/badge/UI-EN%20%7C%20PT--BR-f59e0b?style=for-the-badge)](#-usage)
+[![GitHub stars](https://img.shields.io/github/stars/Luckisugar/video-to-audio?style=for-the-badge)](https://github.com/Luckisugar/video-to-audio/stargazers)
+
+**Author:** [Luckisugar](https://github.com/Luckisugar) / ttv drigotine  
+**Repo:** [video-to-audio](https://github.com/Luckisugar/video-to-audio)
+
+[Features](#-features) · [Install](#-install) · [Usage](#-usage) · [Formats](#-supported-video-formats)
+
+</div>
+
+---
+
+## Why this exists
+
+Some recordings are **hundreds of GB**. Online converters choke.  
+This tool extracts audio **locally** so you can clean noise in **FL Studio** without uploading your life to a random website.
+
+---
 
 ## Features
 
-- Interactive step-by-step menus with input validation
-- Nested folder support (videos inside subfolders are found automatically)
-- Single-file or bulk extraction per source folder
-- Fixed output naming: `folder-audios-extracted` and `filename-audios-extracted`
-- Overwrite protection with skip/overwrite/cancel options
-- WAV default (best for FL Studio / Edison denoise)
-- Language selection on start: English or Brazilian Portuguese (PT-BR)
+| | |
+|:--|:--|
+| Interactive menus | Step-by-step with validation |
+| Nested folders | Finds videos inside subfolders |
+| Bulk or single | Per source folder |
+| Safe naming | Fixed output patterns + overwrite protection |
+| WAV default | Best for FL / Edison denoise |
+| EN + PT-BR | Language on start |
 
-## Requirements
+---
 
-- Windows 11
-- Python 3.10+ ([python.org](https://www.python.org/downloads/))
-- On first run, the tool auto-installs `imageio-ffmpeg` (bundled ffmpeg)
+## Install
 
-Optional manual install:
+- **Windows 11** (intended platform)  
+- **Python 3.10+** from [python.org](https://www.python.org/downloads/)  
+
+Optional:
 
 ```bash
 pip install -r requirements.txt
 ```
+
+On first run the tool can auto-install **imageio-ffmpeg** (bundled ffmpeg).
+
+---
+
+## Usage
+
+1. Double-click **`START TOOL.bat`** (or `python -m video_to_audio`)  
+2. Choose language: **English** or **Português (Brasil)**  
+3. Put videos (or folders) in **`VIDEO IN`**  
+4. Grab audio from **`AUDIO OUT`**  
+
+---
 
 ## Supported video formats
 
-mp4, mkv, mov, avi, webm, m4v, wmv, flv, ts, mpeg, mpg, 3gp
+`mp4` `mkv` `mov` `avi` `webm` `m4v` `wmv` `flv` `ts` `mpeg` `mpg` `3gp`
 
-## License
+---
 
-Free to use. Share it, don't sell it as your own tho.
-------------------------------------------------------------------------------------------------------------
-Português - BR
-# Video to Audio
+## Star History
 
-Ferramenta interativa gratuita que extrai áudio de vídeos. Desenvolvida para fluxos de trabalho de efeitos visuais (VFX) e limpeza no FL Studio.
-**Criada por ttv drigotine**
+[![Star History Chart](https://api.star-history.com/svg?repos=Luckisugar/video-to-audio&type=Date)](https://star-history.com/#Luckisugar/video-to-audio&Date)
 
-## Introdução rápida
+---
 
-1. Clique duas vezes em **`START TOOL.bat`**. Você também pode executar `python -m video_to_audio`.
-2. **Primeiro**: escolha o idioma (English ou Português do Brasil).
-3. Siga as etapas exibidas na tela
-3. Coloque pastas ou vídeos na pasta **`VIDEO IN`**; caso ela não exista, a ferramenta a criará
-4. Pegue o áudio extraído na pasta **`AUDIO OUT`**; caso ela não exista, a ferramenta a criará
+<div align="center">
 
-## Recursos
+Offline extract · FL Studio friendly · [Luckisugar](https://github.com/Luckisugar)
 
-- Menus interativos passo a passo com validação de entrada
-- Suporte a pastas aninhadas (vídeos dentro de subpastas são localizados automaticamente)
-- Extração de um único arquivo ou em lote por pasta de origem
-- Nomeação fixa da saída: `pasta-áudios-extraídos` e `nome-do-arquivo-áudios-extraídos`
-- Proteção contra sobrescrita com opções para pular/sobrescrever/cancelar
-- Padrão WAV (ideal para redução de ruído no FL Studio / Edison)
-- Seleção de idioma no início: English ou Português (Brasil)
-
-## Requisitos
-
-- Windows 11
-- Python 3.10+ ([python.org](https://www.python.org/downloads/))
-- Na primeira execução, a ferramenta instala automaticamente `imageio-ffmpeg` (ffmpeg integrado)
-
-Instalação manual opcional:
-```bash
-pip install -r requirements.txt
-```
-
-## Formatos de vídeo compatíveis
-
-mp4, mkv, mov, avi, webm, m4v, wmv, flv, ts, mpeg, mpg, 3gp
-
-## Licença
-
-Uso gratuito. Pode compartilhar, mas não vende não em.
+</div>
