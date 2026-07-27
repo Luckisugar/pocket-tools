@@ -1,53 +1,84 @@
-# Ferramenta DMBDS - Drigotine Minecraft BeDrock Server
+<div align="center">
 
-Ferramenta de PowerShell fácil de usar para instalar e gerenciar addons/mods em um **Minecraft Bedrock Server (BDS)**.
+# Minecraft PE / Bedrock Server Modding Tool
 
-Construídas do zero para facilitar a vida ao lidar com arquivos `.mcaddon` e `.mcpack`.
+### Ferramenta DMBDS — Drigotine Minecraft BeDrock Server
 
-## DOWNLOAD
+Instale e gerencie addons (`.mcaddon` / `.mcpack`) em um **Minecraft Bedrock Dedicated Server** sem dor.
 
-- **Vá para seção Releases** - Se tu tiver pelo pc, na direita ali tem um "Server + Tool V####", é ali, baixa o server ou as tools lá.
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?style=for-the-badge&logo=powershell&logoColor=white)](https://learn.microsoft.com/powershell/)
+[![GitHub stars](https://img.shields.io/github/stars/Luckisugar/Minecraft-PE-Server-Modding_Tool?style=for-the-badge)](https://github.com/Luckisugar/Minecraft-PE-Server-Modding_Tool/stargazers)
+
+**Author:** [Luckisugar](https://github.com/Luckisugar) · **Repo:** [Minecraft-PE-Server-Modding_Tool](https://github.com/Luckisugar/Minecraft-PE-Server-Modding_Tool)
+
+[Recursos](#-recursos) · [Início rápido](#-início-rápido) · [Requisitos](#-requisitos) · [Demo](#-demo)
+
+</div>
+
+---
+
+## Por quê
+
+Mexer com `.mcaddon` / `.mcpack` no BDS à mão é chato: unpack, pastas, UUIDs, JSON do mundo.  
+Esta ferramenta cuida do fluxo com menus em PowerShell.
+
+---
+
+## Download
+
+Vá em **[Releases](https://github.com/Luckisugar/Minecraft-PE-Server-Modding_Tool/releases)** — pacotes **Server + Tool** quando publicados.
+
+---
 
 ## Recursos
 
-- **BDS-Installers-Launcher** - Menu simples para executar os outros negocio ai.
-- **BDS-Mcaddon-Installer** - Lida com pacotes .mcaddon (BP + RP)
-- **BDS-Mcpack-Installer** - Suporte flexível para arquivos .mcpack únicos ou separados (BP/RP)
-- **BDS-Uninstaller** - Remove mods de um mundo de forma rapida
+| Tool | Função |
+|------|--------|
+| **BDS-Installers-Launcher** | Menu para os outros scripts |
+| **BDS-Mcaddon-Installer** | Pacotes `.mcaddon` (BP + RP) |
+| **BDS-Mcpack-Installer** | `.mcpack` únicos ou separados |
+| **BDS-Uninstaller** | Remove mods de um mundo rápido |
+| **BDS-Mod-Manager** | Gestão extra de mods |
 
-## Início Rápido
+Os scripts descompactam, copiam para `behavior_packs` / `resource_packs` e registram UUIDs em `world_behavior_packs.json` / `world_resource_packs.json`.
 
-1. Coloque seus arquivos `.mcaddon` e/ou `.mcpack` na pasta server/"UNPACKED MODS", se ela não existir crie ela, essa pasta é criada automaticamente rodando o script de .mcaddon.
-2. Clique duplo em `BDS-ADDON INSTALLER.bat`
-3. Siga o menu na tela.
+---
 
-Os scripts cuidam de:
-- Descompactar
-- Copiar para `behavior_packs` / `resource_packs`
-- Registrar UUIDs nos JSONs do seu mundo `world_behavior_packs.json` e `world_resource_packs.json`
-- Desinstalar mods
+## Início rápido
+
+1. Coloque `.mcaddon` / `.mcpack` em `server/UNPACKED MODS` (criada se rodar o installer)  
+2. Clique duplo em **`BDS-ADDON INSTALLER.bat`**  
+3. Siga o menu  
+
+Para jogar: baixe o server Drigotine (Release), rode `bedrock-server.exe`.
+
+---
 
 ## Requisitos
 
-- Windows 11
-- PowerShell (Windows PowerShell 5.1 ou PowerShell 7+ recomendado)
-- inteligência
+- **Windows 11**  
+- PowerShell 5.1 ou 7+  
+- Um pouco de inteligência (documentado pelo autor 😄)
 
-## Vídeo de Demonstração
+---
+
+## Demo
+
+[![YouTube](https://img.shields.io/badge/YouTube-Demo-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/0bPNz-NDYRg?si=llTP2ZDBA0yB53Zi)
 
 https://youtu.be/0bPNz-NDYRg?si=llTP2ZDBA0yB53Zi
 
-Usuários só precisam: baixar o drigotine server, rodar o bedrock-server.exe.
-se quiser, instala mods via o instalador BDS-ADDON-INSTALLER.bat.
+---
 
-**Atenção**: Nunca delete os tools, worlds ou o .bat. vai quebrar tudo zé.
+## Star History
 
-## Contribuindo
+[![Star History Chart](https://api.star-history.com/svg?repos=Luckisugar/Minecraft-PE-Server-Modding_Tool&type=Date)](https://star-history.com/#Luckisugar/Minecraft-PE-Server-Modding_Tool&Date)
 
-Essas ferramentas foram desenvolvidas de forma iterativa. Melhorias são bem-vindas! (Suporte a PT-BR e EN via seletor no launcher).
+---
 
-## Licença
+<div align="center">
 
-Sinta-se à vontade para usar e modificar.
+Bedrock server mods sem drama · [Luckisugar](https://github.com/Luckisugar)
 
-Criado enquanto construía um setup custom de servidor Bedrock. Inclui de-bloat seguro e suporte a addons aninhados.
+</div>
