@@ -4,8 +4,8 @@
 
 ### Windows 11 keyboard & language layout tool
 
-Lock layouts. Kill phantom tray switchers. Soft-reset to Windows defaults.  
-Built for real machines — not one-click magic that lies to you.
+Why won't my language settings stay like i told them to????
+Lock keyboard settings. Kill phantom tray switchers. Optional reset to Windows defaults.
 
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?style=for-the-badge&logo=powershell&logoColor=white)](https://learn.microsoft.com/powershell/)
