@@ -1,3 +1,5 @@
+> **UNTESTED.** This program has **not** been fully tested. Use at your own risk. Prefer a fresh/format-day machine and a restore point.
+
 <div align="center">
 
 # WinFormat
@@ -138,6 +140,7 @@ That removes the tool only — apps and Windows tweaks already applied stay on t
 
 ## Disclaimer
 
+- **UNTESTED** — this program has not been fully tested end-to-end on a clean format.
 - **You** are responsible for changes to your system.  
 - Create a restore point (included when selected) on machines you care about.  
 - Removing Edge / BitLocker / “all Microsoft except Store” can break workflows — leave those unchecked if unsure.  

@@ -35,26 +35,38 @@ function Show-WinFormatMainForm {
     $logW = 340
 
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = ("{0}  v{1}" -f (S 'AppTitle' 'WinFormat'), $Version)
+    $form.Text = ("{0}  v{1}  [UNTESTED]" -f (S 'AppTitle' 'WinFormat'), $Version)
     $form.StartPosition = 'CenterScreen'
     $form.BackColor = $bg
     $form.ForeColor = $fg
     $form.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-    $form.ClientSize = New-Object System.Drawing.Size(($leftW + 24), 660)
-    $form.MinimumSize = New-Object System.Drawing.Size(700, 580)
+    $form.ClientSize = New-Object System.Drawing.Size(($leftW + 24), 680)
+    $form.MinimumSize = New-Object System.Drawing.Size(700, 600)
+
+    # Very top: untested warning
+    $lblUntested = New-Object System.Windows.Forms.Label
+    $lblUntested.Text = 'UNTESTED - This program has NOT been fully tested. Use at your own risk.'
+    $lblUntested.Font = New-Object System.Drawing.Font('Segoe UI', 9, [System.Drawing.FontStyle]::Bold)
+    $lblUntested.ForeColor = [System.Drawing.Color]::White
+    $lblUntested.BackColor = $danger
+    $lblUntested.AutoSize = $false
+    $lblUntested.TextAlign = 'MiddleCenter'
+    $lblUntested.Location = New-Object System.Drawing.Point(0, 0)
+    $lblUntested.Size = New-Object System.Drawing.Size(($leftW + 24), 28)
+    $form.Controls.Add($lblUntested)
 
     # Header
     $lblTitle = New-Object System.Windows.Forms.Label
     $lblTitle.Text = (S 'AppSubtitle' 'Post-format Windows setup')
     $lblTitle.Font = New-Object System.Drawing.Font('Segoe UI', 11, [System.Drawing.FontStyle]::Bold)
     $lblTitle.AutoSize = $true
-    $lblTitle.Location = New-Object System.Drawing.Point(16, 12)
+    $lblTitle.Location = New-Object System.Drawing.Point(16, 36)
     $form.Controls.Add($lblTitle)
 
     # Status bar
     $pnlStatus = New-Object System.Windows.Forms.Panel
     $pnlStatus.BackColor = $panelBg
-    $pnlStatus.Location = New-Object System.Drawing.Point(16, 42)
+    $pnlStatus.Location = New-Object System.Drawing.Point(16, 66)
     $pnlStatus.Size = New-Object System.Drawing.Size(($leftW - 8), 32)
     $form.Controls.Add($pnlStatus)
 
@@ -68,7 +80,7 @@ function Show-WinFormatMainForm {
     $pnlStatus.Controls.Add($lblStatus)
 
     # Top toolbar (no Preflight button - auto on open)
-    $yBtn = 84
+    $yBtn = 108
     $btnElevate = New-Object System.Windows.Forms.Button
     $btnElevate.Text = (S 'BtnElevate' 'Restart as Admin')
     $btnElevate.Location = New-Object System.Drawing.Point(16, $yBtn)
@@ -117,8 +129,8 @@ function Show-WinFormatMainForm {
 
     # Tabs
     $tabs = New-Object System.Windows.Forms.TabControl
-    $tabs.Location = New-Object System.Drawing.Point(16, 124)
-    $tabs.Size = New-Object System.Drawing.Size(($leftW - 8), 400)
+    $tabs.Location = New-Object System.Drawing.Point(16, 148)
+    $tabs.Size = New-Object System.Drawing.Size(($leftW - 8), 380)
     $tabs.Font = New-Object System.Drawing.Font('Segoe UI', 9)
     $form.Controls.Add($tabs)
 
@@ -153,7 +165,7 @@ function Show-WinFormatMainForm {
     $tabTweaks.Controls.Add($clTweaks)
 
     # Bottom: Apply + Show Log side by side, progress UNDER Apply
-    $yApply = 536
+    $yApply = 540
     $btnApply = New-Object System.Windows.Forms.Button
     $btnApply.Text = (S 'BtnReview' 'Review and Apply')
     $btnApply.Location = New-Object System.Drawing.Point(16, $yApply)
