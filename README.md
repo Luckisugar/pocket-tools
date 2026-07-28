@@ -40,7 +40,7 @@ Downloads stay on your machine. Delete the folder = uninstall.
 | **Preflight** | Checks OS, PowerShell, write access, network, yt-dlp, ffmpeg, Deno |
 | **Log dock** | Side log, **collapsed by default** — only opens when you press **Show Log** |
 | **EN + PT-BR** | First-run language picker; saved in `ui-language.txt` |
-| **No console spam** | `run.bat` / `launch.vbs` start the GUI **hidden** (no black terminal) |
+| **One-click EXE** | Double-click **`YTtoFile.exe`** — no console, no VBS |
 | **Portable** | Everything under one folder; deps install into `vendor\` |
 | **Clean uninstall** | Delete the folder. No AppData. No services. |
 
@@ -48,30 +48,38 @@ Downloads stay on your machine. Delete the folder = uninstall.
 
 ## Install
 
-### Supported way — `git clone` (recommended)
+### For everyone (dumb-simple) — Release ZIP
 
-Windows **Smart App Control / SmartScreen** treats **ZIP / Release downloads from the internet** as untrusted (scripts, VBS, unsigned EXEs). That is a Microsoft rule — not something this tool can “turn off” for free.
-
-**Clone avoids that mark**, so the normal user path is:
-
-```powershell
-git clone https://github.com/Luckisugar/YTtoFile.git
-cd YTtoFile
-.\run.bat
-```
-
-Need Git? [git-scm.com](https://git-scm.com/download/win) (or `winget install Git.Git`).
+1. Open **[Releases](https://github.com/Luckisugar/YTtoFile/releases)**
+2. Download **`YTtoFile-vX.Y.Z.zip`**
+3. Extract the folder anywhere
+4. Double-click **`YTtoFile.exe`**
 
 First run:
 
 1. Pick **English** or **Portugues (Brasil)**
 2. If deps are missing, accept **Install deps** (yt-dlp + ffmpeg + Deno into `vendor\` — no admin, ~100MB+)
 
-### Not recommended — Download ZIP / Releases
+#### If Windows says “Windows protected your PC” / SmartScreen
 
-Zip/Release files from GitHub are flagged as **from the internet**. Windows may **block** `run.bat` / `launch.vbs` / scripts before the app even starts. There is **no free Authenticode certificate** that makes SmartScreen show a trusted publisher name (e.g. “drigotine”) for random GitHub tools — that requires a **paid** code-signing cert from a CA. This project does **not** ship a paid-signed binary.
+The EXE is **unsigned** (a real “publisher: your name” stamp costs money — we don’t ship that). That’s normal for free open-source tools.
 
-Use **`git clone`** instead.
+1. Click **More info**
+2. Click **Run anyway**
+
+Do **not** need “right-click → Unblock” as a secret step. **Run anyway** is the normal Windows path for unsigned apps.
+
+Keep the **whole folder** together (EXE + `YTtoFile.ps1` + `src\`). Don’t move only the `.exe`.
+
+### Optional — developers / `git clone`
+
+```powershell
+git clone https://github.com/Luckisugar/YTtoFile.git
+cd YTtoFile
+.\YTtoFile.exe
+```
+
+(or `.\run.bat` — starts the EXE if present)
 
 ---
 
@@ -121,21 +129,23 @@ Change later: **Tools → Change language…** then reopen the app.
 
 **YTtoFile** baixa videos e audio do YouTube (incluindo Shorts / Music) para **MP3** ou **MP4**, no seu PC, sem site suspeito.
 
-### Como instalar (certo)
+### Como instalar (simples)
 
-```powershell
-git clone https://github.com/Luckisugar/YTtoFile.git
-cd YTtoFile
-.\run.bat
-```
+1. Abra **[Releases](https://github.com/Luckisugar/YTtoFile/releases)**  
+2. Baixe o **`YTtoFile-vX.Y.Z.zip`**  
+3. Extraia a pasta  
+4. Clique duas vezes em **`YTtoFile.exe`**
 
-**Nao use ZIP/Release do GitHub** se o Windows bloquear — isso e o Smart App Control / SmartScreen em arquivos “da internet”. Nao existe assinatura gratuita confiavel que coloque um nome de publisher (ex.: drigotine) nesses avisos. Caminho suportado = **git clone**.
+Se o Windows mostrar **“O Windows protegeu o seu PC”**:
 
-1. Clone o repositorio  
-2. Rode **`run.bat`**  
-3. Escolha o idioma na primeira abertura  
-4. Se pedir, instale as dependencias em `vendor\` (sem admin)  
-5. Cole o link → **Baixar**
+1. **Mais informacoes**  
+2. **Executar assim mesmo**
+
+O EXE **nao e assinado** (assinatura com nome de publisher custa dinheiro). Isso e normal em ferramenta gratis.
+
+1. Escolha o idioma na primeira abertura  
+2. Se pedir, instale as deps em `vendor\` (sem admin)  
+3. Cole o link → **Baixar**
 
 O **Log** fica **recolhido** por padrao. Use **Mostrar Log** so se quiser ver o detalhe.
 
