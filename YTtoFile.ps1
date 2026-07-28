@@ -18,6 +18,7 @@ Add-Type -AssemblyName System.Drawing
 . (Join-Path $Root 'src\core\Preflight.ps1')
 . (Join-Path $Root 'src\core\Deps.ps1')
 . (Join-Path $Root 'src\core\Download.ps1')
+. (Join-Path $Root 'src\core\Probe.ps1')
 . (Join-Path $Root 'src\ui\LanguagePicker.ps1')
 . (Join-Path $Root 'src\ui\MainForm.ps1')
 

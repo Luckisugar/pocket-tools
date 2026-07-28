@@ -47,10 +47,16 @@ function Show-YtToFileMainForm {
 
     $script:YgBusy = $false
     $script:YgCanRun = $false
+    $script:YgLinkValid = $false
     $script:YgLogCollapsed = $false
     $script:YgExpandedClient = $null
     $script:YgExpandedMin = $null
     $script:leftW = $leftW
+    $script:probeId = 0
+    $script:probePs = $null
+    $script:probeHandle = $null
+    $script:probeIdRunning = 0
+    $previewH = 118
 
     function Short-PathText([string]$text) {
         if ([string]::IsNullOrEmpty($text)) { return $text }
@@ -105,9 +111,13 @@ function Show-YtToFileMainForm {
         }
     }
 
+    function Update-DownloadEnabled {
+        $btnDownload.Enabled = (-not $script:YgBusy) -and $script:YgCanRun -and $script:YgLinkValid
+    }
+
     function Set-Busy([bool]$on) {
         $script:YgBusy = $on
-        $btnDownload.Enabled = (-not $on) -and $script:YgCanRun
+        Update-DownloadEnabled
         $btnBrowse.Enabled = -not $on
         $btnOpenOut.Enabled = -not $on
         $btnTools.Enabled = -not $on
@@ -147,7 +157,7 @@ function Show-YtToFileMainForm {
         $r = Invoke-YtToFilePreflight -Paths $Paths
         Write-PreflightLogShort $r
         $script:YgCanRun = [bool]$r.CanRun
-        $btnDownload.Enabled = $script:YgCanRun -and (-not $script:YgBusy)
+        Update-DownloadEnabled
 
         if ($r.CanRun) {
             $denoWarn = @($r.Checks | Where-Object { $_.Name -like 'Deno*' -and $_.Status -eq 'Warn' })
@@ -209,7 +219,7 @@ function Show-YtToFileMainForm {
             [System.Windows.Forms.MessageBox]::Show($err, (S 'MsgSetupFailed' 'Setup failed'), 'OK', 'Error') | Out-Null
         } finally {
             Set-Busy $false
-            $btnDownload.Enabled = $script:YgCanRun
+            Update-DownloadEnabled
         }
     }
 
@@ -228,7 +238,7 @@ function Show-YtToFileMainForm {
             [System.Windows.Forms.MessageBox]::Show($err, (S 'MsgDenoFailed' 'Deno install failed'), 'OK', 'Error') | Out-Null
         } finally {
             Set-Busy $false
-            $btnDownload.Enabled = $script:YgCanRun
+            Update-DownloadEnabled
         }
     }
 
@@ -244,7 +254,7 @@ function Show-YtToFileMainForm {
             Set-Status $_.Exception.Message 'err'
         } finally {
             Set-Busy $false
-            $btnDownload.Enabled = $script:YgCanRun
+            Update-DownloadEnabled
         }
     }
 
@@ -287,27 +297,64 @@ function Show-YtToFileMainForm {
 
     $lblUrl = New-Object System.Windows.Forms.Label
     $lblUrl.Text = (S 'LabelUrl' 'URL')
-    $lblUrl.Location = New-Object System.Drawing.Point(12, 22)
+    $lblUrl.Location = New-Object System.Drawing.Point(12, 20)
     $lblUrl.AutoSize = $true
     $grp.Controls.Add($lblUrl)
 
     $txtUrl = New-Object System.Windows.Forms.TextBox
-    $txtUrl.Location = New-Object System.Drawing.Point(12, 42)
+    $txtUrl.Location = New-Object System.Drawing.Point(12, 40)
     $txtUrl.Size = New-Object System.Drawing.Size(($leftW - 28), 24)
     $txtUrl.BackColor = $inputBg
     $txtUrl.ForeColor = $fg
     $txtUrl.BorderStyle = 'FixedSingle'
     $grp.Controls.Add($txtUrl)
 
+    $lblLinkStatus = New-Object System.Windows.Forms.Label
+    $lblLinkStatus.Text = (S 'LabelLinkEmpty' 'Paste a YouTube / Shorts / Music link')
+    $lblLinkStatus.ForeColor = $muted
+    $lblLinkStatus.Location = New-Object System.Drawing.Point(12, 66)
+    $lblLinkStatus.Size = New-Object System.Drawing.Size(($leftW - 28), 18)
+    $grp.Controls.Add($lblLinkStatus)
+
+    # White preview card (shown only when link is valid)
+    $pnlPreview = New-Object System.Windows.Forms.Panel
+    $pnlPreview.Location = New-Object System.Drawing.Point(12, 88)
+    $pnlPreview.Size = New-Object System.Drawing.Size(($leftW - 28), $previewH)
+    $pnlPreview.BackColor = [System.Drawing.Color]::White
+    $pnlPreview.BorderStyle = 'FixedSingle'
+    $pnlPreview.Visible = $false
+    $grp.Controls.Add($pnlPreview)
+
+    $picThumb = New-Object System.Windows.Forms.PictureBox
+    $picThumb.Location = New-Object System.Drawing.Point(8, 8)
+    $picThumb.Size = New-Object System.Drawing.Size(140, 84)
+    $picThumb.SizeMode = 'Zoom'
+    $picThumb.BackColor = [System.Drawing.Color]::FromArgb(240, 240, 240)
+    $pnlPreview.Controls.Add($picThumb)
+
+    $lblPvTitle = New-Object System.Windows.Forms.Label
+    $lblPvTitle.Location = New-Object System.Drawing.Point(156, 6)
+    $lblPvTitle.Size = New-Object System.Drawing.Size(170, 36)
+    $lblPvTitle.ForeColor = [System.Drawing.Color]::FromArgb(20, 20, 24)
+    $lblPvTitle.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 9)
+    $pnlPreview.Controls.Add($lblPvTitle)
+
+    $lblPvMeta = New-Object System.Windows.Forms.Label
+    $lblPvMeta.Location = New-Object System.Drawing.Point(156, 44)
+    $lblPvMeta.Size = New-Object System.Drawing.Size(170, 68)
+    $lblPvMeta.ForeColor = [System.Drawing.Color]::FromArgb(60, 60, 70)
+    $lblPvMeta.Font = New-Object System.Drawing.Font('Segoe UI', 8)
+    $pnlPreview.Controls.Add($lblPvMeta)
+
     $lblFmt = New-Object System.Windows.Forms.Label
     $lblFmt.Text = (S 'LabelFormat' 'Format')
-    $lblFmt.Location = New-Object System.Drawing.Point(12, 78)
+    $lblFmt.Location = New-Object System.Drawing.Point(12, 90)
     $lblFmt.AutoSize = $true
     $grp.Controls.Add($lblFmt)
 
     $cmbFormat = New-Object System.Windows.Forms.ComboBox
     $cmbFormat.DropDownStyle = 'DropDownList'
-    $cmbFormat.Location = New-Object System.Drawing.Point(12, 98)
+    $cmbFormat.Location = New-Object System.Drawing.Point(12, 110)
     $cmbFormat.Size = New-Object System.Drawing.Size(100, 24)
     $cmbFormat.BackColor = $inputBg
     $cmbFormat.ForeColor = $fg
@@ -318,13 +365,13 @@ function Show-YtToFileMainForm {
 
     $lblQ = New-Object System.Windows.Forms.Label
     $lblQ.Text = (S 'LabelQuality' 'Quality')
-    $lblQ.Location = New-Object System.Drawing.Point(128, 78)
+    $lblQ.Location = New-Object System.Drawing.Point(128, 90)
     $lblQ.AutoSize = $true
     $grp.Controls.Add($lblQ)
 
     $cmbQuality = New-Object System.Windows.Forms.ComboBox
     $cmbQuality.DropDownStyle = 'DropDownList'
-    $cmbQuality.Location = New-Object System.Drawing.Point(128, 98)
+    $cmbQuality.Location = New-Object System.Drawing.Point(128, 110)
     $cmbQuality.Size = New-Object System.Drawing.Size(140, 24)
     $cmbQuality.BackColor = $inputBg
     $cmbQuality.ForeColor = $fg
@@ -349,12 +396,12 @@ function Show-YtToFileMainForm {
 
     $lblOut = New-Object System.Windows.Forms.Label
     $lblOut.Text = (S 'LabelSaveTo' 'Save to')
-    $lblOut.Location = New-Object System.Drawing.Point(12, 136)
+    $lblOut.Location = New-Object System.Drawing.Point(12, 148)
     $lblOut.AutoSize = $true
     $grp.Controls.Add($lblOut)
 
     $txtOut = New-Object System.Windows.Forms.TextBox
-    $txtOut.Location = New-Object System.Drawing.Point(12, 156)
+    $txtOut.Location = New-Object System.Drawing.Point(12, 168)
     $txtOut.Size = New-Object System.Drawing.Size(($leftW - 120), 24)
     $txtOut.BackColor = $inputBg
     $txtOut.ForeColor = $fg
@@ -364,7 +411,7 @@ function Show-YtToFileMainForm {
 
     $btnBrowse = New-Object System.Windows.Forms.Button
     $btnBrowse.Text = (S 'BtnBrowse' 'Browse...')
-    $btnBrowse.Location = New-Object System.Drawing.Point(($leftW - 100), 154)
+    $btnBrowse.Location = New-Object System.Drawing.Point(($leftW - 100), 166)
     $btnBrowse.Size = New-Object System.Drawing.Size(84, 28)
     $btnBrowse.FlatStyle = 'Flat'
     $btnBrowse.BackColor = $panelBg
@@ -379,7 +426,7 @@ function Show-YtToFileMainForm {
 
     $btnOpenOut = New-Object System.Windows.Forms.Button
     $btnOpenOut.Text = (S 'BtnOpenFolder' 'Open folder')
-    $btnOpenOut.Location = New-Object System.Drawing.Point(12, 200)
+    $btnOpenOut.Location = New-Object System.Drawing.Point(12, 208)
     $btnOpenOut.Size = New-Object System.Drawing.Size(100, 32)
     $btnOpenOut.FlatStyle = 'Flat'
     $btnOpenOut.BackColor = $panelBg
@@ -388,7 +435,7 @@ function Show-YtToFileMainForm {
 
     $btnDownload = New-Object System.Windows.Forms.Button
     $btnDownload.Text = (S 'BtnDownload' 'Download')
-    $btnDownload.Location = New-Object System.Drawing.Point(120, 200)
+    $btnDownload.Location = New-Object System.Drawing.Point(120, 208)
     $btnDownload.Size = New-Object System.Drawing.Size(($leftW - 136), 32)
     $btnDownload.FlatStyle = 'Flat'
     $btnDownload.BackColor = $accent
@@ -396,6 +443,251 @@ function Show-YtToFileMainForm {
     $btnDownload.Font = New-Object System.Drawing.Font('Segoe UI Semibold', 10)
     $btnDownload.Enabled = $false
     $grp.Controls.Add($btnDownload)
+
+    function Clear-PreviewCard {
+        $script:YgLinkValid = $false
+        $pnlPreview.Visible = $false
+        if ($picThumb.Image) {
+            $old = $picThumb.Image
+            $picThumb.Image = $null
+            try { $old.Dispose() } catch {}
+        }
+        $lblPvTitle.Text = ''
+        $lblPvMeta.Text = ''
+        Update-DownloadEnabled
+        Update-DownloadGroupLayout
+    }
+
+    function Set-LinkStatusUi {
+        param(
+            [ValidateSet('empty', 'invalid', 'checking', 'valid')]
+            [string]$State,
+            [string]$Detail = ''
+        )
+        switch ($State) {
+            'empty' {
+                $lblLinkStatus.Text = (S 'LabelLinkEmpty' 'Paste a YouTube / Shorts / Music link')
+                $lblLinkStatus.ForeColor = $muted
+                $txtUrl.BackColor = $inputBg
+            }
+            'invalid' {
+                $lblLinkStatus.Text = if ($Detail) { $Detail } else { (S 'LabelLinkBad' 'Invalid link') }
+                $lblLinkStatus.ForeColor = $danger
+                $txtUrl.BackColor = [System.Drawing.Color]::FromArgb(55, 35, 38)
+            }
+            'checking' {
+                $lblLinkStatus.Text = (S 'LabelLinkChecking' 'Checking link...')
+                $lblLinkStatus.ForeColor = $warnColor
+                $txtUrl.BackColor = $inputBg
+            }
+            'valid' {
+                $lblLinkStatus.Text = (S 'LabelLinkOk' 'Valid link')
+                $lblLinkStatus.ForeColor = $okColor
+                $txtUrl.BackColor = [System.Drawing.Color]::FromArgb(32, 48, 38)
+            }
+        }
+    }
+
+    function Update-DownloadGroupLayout {
+        $lw = [Math]::Max(280, $grp.ClientSize.Width)
+        $inner = $lw - 24
+        $txtUrl.Width = $inner
+        $lblLinkStatus.Width = $inner
+        $pnlPreview.Width = $inner
+        $lblPvTitle.Width = [Math]::Max(80, $inner - 164)
+        $lblPvMeta.Width = [Math]::Max(80, $inner - 164)
+
+        $y = 88
+        if ($pnlPreview.Visible) {
+            $pnlPreview.Top = 88
+            $y = $pnlPreview.Bottom + 10
+        }
+
+        $lblFmt.Top = $y
+        $lblQ.Top = $y
+        $cmbFormat.Top = $y + 20
+        $cmbQuality.Top = $y + 20
+        $y = $cmbFormat.Bottom + 12
+
+        $lblOut.Top = $y
+        $txtOut.Top = $y + 20
+        $txtOut.Width = [Math]::Max(80, $inner - 96)
+        $btnBrowse.Left = 12 + $txtOut.Width + 8
+        $btnBrowse.Top = $txtOut.Top - 2
+        $y = $txtOut.Bottom + 12
+
+        $btnOpenOut.Top = $y
+        $btnDownload.Top = $y
+        $btnDownload.Width = [Math]::Max(80, $inner - 112)
+
+        $grp.Height = $btnDownload.Bottom + 16
+        if ($script:YgLogCollapsed) {
+            $need = $grp.Bottom + 100
+            if ($form.ClientSize.Height -lt $need) {
+                $form.ClientSize = New-Object System.Drawing.Size($form.ClientSize.Width, $need)
+            }
+        }
+        Update-LayoutGeometry
+    }
+
+    function Show-PreviewCard($info) {
+        $script:YgLinkValid = $true
+        $pnlPreview.Visible = $true
+        $lblPvTitle.Text = $info.Title
+        $date = '-'
+        if ($info.UploadDate -and $info.UploadDate.Length -ge 8) {
+            $d = $info.UploadDate
+            $date = '{0}-{1}-{2}' -f $d.Substring(0, 4), $d.Substring(4, 2), $d.Substring(6, 2)
+        }
+        $live = if ($info.IsLive) { '  |  ' + (S 'LabelPreviewLive' 'LIVE') } else { '' }
+        $lines = @(
+            ('{0}: {1}' -f (S 'LabelPreviewChannel' 'Channel'), $(if ($info.Channel) { $info.Channel } else { '-' }))
+            ('{0}: {1}{2}' -f (S 'LabelPreviewDuration' 'Duration'), $info.DurationText, $live)
+            ('{0}: {1}   {2}: {3}' -f (S 'LabelPreviewViews' 'Views'), $info.ViewText, (S 'LabelPreviewLikes' 'Likes'), $info.LikeText)
+            ('{0}: {1}   {2}: {3}' -f (S 'LabelPreviewSize' 'Approx. size'), $info.ApproxSize, (S 'LabelPreviewDate' 'Uploaded'), $date)
+        )
+        $lblPvMeta.Text = $lines -join [Environment]::NewLine
+
+        # Thumbnail (best effort)
+        if ($picThumb.Image) {
+            $old = $picThumb.Image
+            $picThumb.Image = $null
+            try { $old.Dispose() } catch {}
+        }
+        if ($info.Thumbnail) {
+            try {
+                $wc = New-Object System.Net.WebClient
+                $wc.Headers.Add('User-Agent', 'Mozilla/5.0 YTtoFile')
+                $bytes = $wc.DownloadData($info.Thumbnail)
+                $ms = New-Object System.IO.MemoryStream(,$bytes)
+                $picThumb.Image = [System.Drawing.Image]::FromStream($ms)
+            } catch {
+                $picThumb.Image = $null
+            }
+        }
+        Set-LinkStatusUi -State 'valid'
+        Update-DownloadEnabled
+        Update-DownloadGroupLayout
+    }
+
+    function Stop-UrlProbe {
+        try {
+            if ($script:probePs -and $script:probeHandle -and -not $script:probeHandle.IsCompleted) {
+                $script:probePs.Stop()
+            }
+        } catch {}
+        try {
+            if ($script:probePs) { $script:probePs.Dispose() }
+        } catch {}
+        $script:probePs = $null
+        $script:probeHandle = $null
+        $script:probeIdRunning = 0
+        if ($probePoll.Enabled) { $probePoll.Stop() }
+    }
+
+    function Start-UrlProbe([string]$url) {
+        Stop-UrlProbe
+        $script:probeId++
+        $id = $script:probeId
+        $script:probeIdRunning = $id
+
+        $ps = [PowerShell]::Create()
+        [void]$ps.AddScript({
+                param($RootPath, $Url)
+                Set-Location -LiteralPath $RootPath
+                . .\src\core\Paths.ps1
+                . .\src\core\Probe.ps1
+                $p = Get-YtToFilePaths -Root $RootPath
+                Invoke-YtToFileProbe -Paths $p -Url $Url
+            }).AddArgument($Root).AddArgument($url)
+
+        $script:probePs = $ps
+        $script:probeHandle = $ps.BeginInvoke()
+        $probePoll.Start()
+    }
+
+    function Complete-UrlProbeIfReady {
+        if (-not $script:probeHandle) { return }
+        if (-not $script:probeHandle.IsCompleted) { return }
+        $probePoll.Stop()
+        $id = $script:probeIdRunning
+        $result = $null
+        try {
+            $out = $script:probePs.EndInvoke($script:probeHandle)
+            if ($out -and $out.Count -gt 0) { $result = $out[$out.Count - 1] }
+        } catch {
+            $result = [pscustomobject]@{ Ok = $false; Error = $_.Exception.Message }
+        } finally {
+            try { $script:probePs.Dispose() } catch {}
+            $script:probePs = $null
+            $script:probeHandle = $null
+            $script:probeIdRunning = 0
+        }
+        if ($id -ne $script:probeId) { return } # stale
+
+        $current = $txtUrl.Text.Trim()
+        if ((Test-YtToFileUrlShape -Url $current) -ne 'maybe') { return }
+
+        if ($result -and $result.Ok) {
+            Show-PreviewCard $result
+        } else {
+            Clear-PreviewCard
+            $msg = (S 'LabelLinkBad' 'Invalid link')
+            if ($result -and $result.Error -and $result.Error -ne 'invalid_url') {
+                $msg = $msg + ' - ' + ([string]$result.Error)
+                if ($msg.Length -gt 90) { $msg = $msg.Substring(0, 87) + '...' }
+            }
+            Set-LinkStatusUi -State 'invalid' -Detail $msg
+            Update-DownloadGroupLayout
+        }
+    }
+
+    function Request-UrlValidate {
+        if ($script:YgBusy) { return }
+        $url = $txtUrl.Text.Trim()
+        $shape = Test-YtToFileUrlShape -Url $url
+        if ($shape -eq 'empty') {
+            Stop-UrlProbe
+            Clear-PreviewCard
+            Set-LinkStatusUi -State 'empty'
+            Update-DownloadGroupLayout
+            return
+        }
+        if ($shape -eq 'invalid') {
+            Stop-UrlProbe
+            Clear-PreviewCard
+            Set-LinkStatusUi -State 'invalid'
+            Update-DownloadGroupLayout
+            return
+        }
+        # maybe -> debounce then probe
+        Set-LinkStatusUi -State 'checking'
+        $script:YgLinkValid = $false
+        Update-DownloadEnabled
+        $debounce.Stop()
+        $debounce.Start()
+    }
+
+    $debounce = New-Object System.Windows.Forms.Timer
+    $debounce.Interval = 650
+    $debounce.Add_Tick({
+            $debounce.Stop()
+            $url = $txtUrl.Text.Trim()
+            if ((Test-YtToFileUrlShape -Url $url) -ne 'maybe') { return }
+            if (-not $script:YgCanRun) {
+                Set-LinkStatusUi -State 'invalid' -Detail ((S 'LabelLinkBad' 'Invalid link') + ' (deps)')
+                return
+            }
+            Set-LinkStatusUi -State 'checking'
+            Start-UrlProbe -url $url
+        })
+
+    $probePoll = New-Object System.Windows.Forms.Timer
+    $probePoll.Interval = 200
+    $probePoll.Add_Tick({ Complete-UrlProbeIfReady })
+
+    $txtUrl.Add_TextChanged({ Request-UrlValidate })
+    $txtUrl.Add_Leave({ Request-UrlValidate })
 
     $btnTools = New-Object System.Windows.Forms.Button
     $btnTools.Text = (S 'BtnTools' 'Tools')
@@ -442,7 +734,7 @@ function Show-YtToFileMainForm {
     $miRecheck.Add_Click({
         if ($script:YgBusy) { return }
         try { Set-Busy $true; [void](Invoke-StartupChecks) }
-        finally { Set-Busy $false; $btnDownload.Enabled = $script:YgCanRun }
+        finally { Set-Busy $false; Update-DownloadEnabled }
     })
     $miLang.Add_Click({
         if ($script:YgBusy) { return }
@@ -522,13 +814,11 @@ function Show-YtToFileMainForm {
             $script:leftW = $lw
             $grp.Left = $leftX
             $grp.Width = $lw
-            $txtUrl.Width = $lw - 28
-            $txtOut.Width = $lw - 120
-            $btnBrowse.Left = $lw - 100
-            $btnDownload.Width = $lw - 136
             $pnlStatus.Left = $leftX
             $pnlStatus.Width = $lw
             $lblStatus.Width = [Math]::Max(80, $lw - 20)
+            # only width/position; heights from Update-DownloadGroupLayout
+            $txtUrl.Width = $lw - 28
             $btnExpandDock.Visible = $true
             $btnExpandDock.Left = $leftX
             $btnExpandDock.Top = $grp.Bottom + 12
@@ -550,9 +840,6 @@ function Show-YtToFileMainForm {
         $grp.Left = $leftX
         $grp.Width = $lw
         $txtUrl.Width = $lw - 28
-        $txtOut.Width = $lw - 120
-        $btnBrowse.Left = $lw - 100
-        $btnDownload.Width = $lw - 136
 
         $pnlStatus.Left = $leftX
         $pnlStatus.Width = [Math]::Max(200, $cw - 32)
@@ -586,9 +873,9 @@ function Show-YtToFileMainForm {
                 $grpLog.Visible = $false
                 $btnExpandDock.Visible = $true
                 $form.MinimumSize = New-Object System.Drawing.Size(($leftOuter + 8), 460)
-                $form.ClientSize = New-Object System.Drawing.Size($leftOuter, 500)
+                $form.ClientSize = New-Object System.Drawing.Size($leftOuter, 520)
                 $script:YgLogCollapsed = $true
-                Update-LayoutGeometry
+                Update-DownloadGroupLayout
             } else {
                 $grpLog.Visible = $true
                 $btnExpandDock.Visible = $false
@@ -601,17 +888,23 @@ function Show-YtToFileMainForm {
                     $form.ClientSize = $script:YgExpandedClient
                 } else {
                     $form.MinimumSize = New-Object System.Drawing.Size(720, 480)
-                    $form.ClientSize = New-Object System.Drawing.Size(760, 520)
+                    $form.ClientSize = New-Object System.Drawing.Size(760, 560)
                 }
                 $script:YgLogCollapsed = $false
-                Update-LayoutGeometry
+                Update-DownloadGroupLayout
             }
         } finally {
             $form.ResumeLayout($true)
         }
     }
 
-    $form.Add_Resize({ Update-LayoutGeometry })
+    $form.Add_Resize({
+        Update-LayoutGeometry
+        Update-DownloadGroupLayout
+    })
+
+    # Initial layout (after both layout helpers exist)
+    Update-DownloadGroupLayout
 
     $btnCollapse.Add_Click({
         Set-LogCollapsed $true
@@ -638,13 +931,13 @@ function Show-YtToFileMainForm {
                 (S 'MsgDoneTitle' 'YTtoFile'), 'OK', 'Warning') | Out-Null
             return
         }
-        $url = $txtUrl.Text.Trim()
-        if (-not $url) {
+        if (-not $script:YgLinkValid) {
             [System.Windows.Forms.MessageBox]::Show(
                 (S 'MsgPasteUrl' 'Paste a URL first.'),
                 (S 'MsgDoneTitle' 'YTtoFile'), 'OK', 'Warning') | Out-Null
             return
         }
+        $url = $txtUrl.Text.Trim()
         $fmt = [string]$cmbFormat.SelectedItem
         $q = [string]$cmbQuality.SelectedItem
         $outDir = $txtOut.Text.Trim()
@@ -657,8 +950,6 @@ function Show-YtToFileMainForm {
                 'OKCancel', 'Question') -ne 'OK') {
             return
         }
-
-        # Log stays collapsed unless user already opened it - NO auto-expand
 
         try {
             Set-Busy $true
@@ -679,13 +970,18 @@ function Show-YtToFileMainForm {
             $err = $_.Exception.Message
             Write-UiLog "ERROR: $(Short-PathText $err)"
             Set-Status (S 'StatusDownloadFail' 'Download failed - see Log') 'err'
-            # Still no auto-expand - user opens Log if they want detail
             try { $err | Set-Content -LiteralPath $Paths.LastError -Encoding UTF8 } catch {}
             [System.Windows.Forms.MessageBox]::Show($err, (S 'MsgDownloadFailed' 'Download failed'), 'OK', 'Error') | Out-Null
         } finally {
             Set-Busy $false
-            $btnDownload.Enabled = $script:YgCanRun
+            Update-DownloadEnabled
         }
+    })
+
+    $form.Add_FormClosing({
+        try { Stop-UrlProbe } catch {}
+        try { $debounce.Stop(); $debounce.Dispose() } catch {}
+        try { $probePoll.Stop(); $probePoll.Dispose() } catch {}
     })
 
     $form.Add_Shown({
@@ -693,6 +989,7 @@ function Show-YtToFileMainForm {
             Set-LogCollapsed $true
             Write-UiLog ((S 'LogStarted' 'YTtoFile v{0}') -f $Version)
             [void](Invoke-StartupChecks -OfferInstall)
+            Update-DownloadGroupLayout
         } catch {
             Write-UiLog ((S 'LogStartupError' 'Startup error: {0}') -f $_.Exception.Message)
             Set-Status $_.Exception.Message 'err'
