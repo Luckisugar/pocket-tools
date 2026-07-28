@@ -16,7 +16,11 @@ Desktop.ini
 .vscode/
 .idea/
 
-# Optional local builds
+# Optional local builds / stage zips
 dist/
-release/
 *.zip
+
+# Keep launcher source; ignore accidental junk under release/
+release/*
+!release/Launcher.cs
+!release/README.txt
