@@ -56,6 +56,8 @@ function Show-YtToFileMainForm {
     $script:probePs = $null
     $script:probeHandle = $null
     $script:probeIdRunning = 0
+    $script:probeUrl = ''
+    $script:probeUrlId = $null
     $previewH = 118
 
     function Short-PathText([string]$text) {
@@ -590,6 +592,8 @@ function Show-YtToFileMainForm {
         $script:probeId++
         $id = $script:probeId
         $script:probeIdRunning = $id
+        $script:probeUrl = $url.Trim()
+        $script:probeUrlId = Get-YtToFileVideoId -Url $script:probeUrl
 
         $ps = [PowerShell]::Create()
         [void]$ps.AddScript({
@@ -599,7 +603,7 @@ function Show-YtToFileMainForm {
                 . .\src\core\Probe.ps1
                 $p = Get-YtToFilePaths -Root $RootPath
                 Invoke-YtToFileProbe -Paths $p -Url $Url
-            }).AddArgument($Root).AddArgument($url)
+            }).AddArgument($Root).AddArgument($script:probeUrl)
 
         $script:probePs = $ps
         $script:probeHandle = $ps.BeginInvoke()
@@ -611,10 +615,21 @@ function Show-YtToFileMainForm {
         if (-not $script:probeHandle.IsCompleted) { return }
         $probePoll.Stop()
         $id = $script:probeIdRunning
+        $probedUrl = $script:probeUrl
+        $probedId = $script:probeUrlId
         $result = $null
         try {
-            $out = $script:probePs.EndInvoke($script:probeHandle)
-            if ($out -and $out.Count -gt 0) { $result = $out[$out.Count - 1] }
+            $out = @($script:probePs.EndInvoke($script:probeHandle))
+            # Prefer last object that looks like a probe result
+            for ($i = $out.Count - 1; $i -ge 0; $i--) {
+                $o = $out[$i]
+                if ($null -eq $o) { continue }
+                if ($o.PSObject.Properties.Name -contains 'Ok') {
+                    $result = $o
+                    break
+                }
+            }
+            if (-not $result -and $out.Count -gt 0) { $result = $out[$out.Count - 1] }
         } catch {
             $result = [pscustomobject]@{ Ok = $false; Error = $_.Exception.Message }
         } finally {
@@ -626,9 +641,18 @@ function Show-YtToFileMainForm {
         if ($id -ne $script:probeId) { return } # stale
 
         $current = $txtUrl.Text.Trim()
+        $currentId = Get-YtToFileVideoId -Url $current
+        # Accept same video id even if user had /shorts/ vs watch?v=
+        $sameVideo = $false
+        if ($probedId -and $currentId -and ($probedId -eq $currentId)) { $sameVideo = $true }
+        elseif ($probedUrl -and ($current -eq $probedUrl)) { $sameVideo = $true }
+        if (-not $sameVideo) { return }
         if ((Test-YtToFileUrlShape -Url $current) -ne 'maybe') { return }
 
-        if ($result -and $result.Ok) {
+        $ok = $false
+        try { $ok = [bool]$result.Ok } catch { $ok = $false }
+
+        if ($ok) {
             Show-PreviewCard $result
         } else {
             Clear-PreviewCard

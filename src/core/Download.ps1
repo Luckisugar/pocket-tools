@@ -71,6 +71,12 @@ function Invoke-YtToFileDownload {
         New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
     }
 
+    # Shorts / youtu.be -> watch?v= for consistent extraction
+    $dlUrl = $Url.Trim()
+    if (Get-Command ConvertTo-YtToFileCanonicalUrl -ErrorAction SilentlyContinue) {
+        $dlUrl = ConvertTo-YtToFileCanonicalUrl -Url $dlUrl
+    }
+
     $ffDir = Split-Path -Parent $ff
     $outTemplate = Join-Path $OutputDir '%(title).200B [%(id)s].%(ext)s'
     $deno = Resolve-DenoPath -Paths $Paths
@@ -104,7 +110,7 @@ function Invoke-YtToFileDownload {
     foreach ($a in (Get-YtToFileFormatArgs -Format $Format -Quality $Quality)) {
         $argList.Add($a)
     }
-    $argList.Add($Url.Trim())
+    $argList.Add($dlUrl)
 
     & $OnLog ("[download] Format={0} Quality={1}" -f $Format, $Quality)
     & $OnLog ("[download] Out={0}" -f $OutputDir)

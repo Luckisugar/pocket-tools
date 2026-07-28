@@ -1,3 +1,43 @@
+function Get-YtToFileVideoId {
+    param([string]$Url)
+    if ([string]::IsNullOrWhiteSpace($Url)) { return $null }
+    $u = $Url.Trim()
+    # Shorts: /shorts/VIDEOID
+    if ($u -match '(?i)(?:youtube\.com|youtube-nocookie\.com)/shorts/([A-Za-z0-9_-]{6,})') {
+        return $Matches[1]
+    }
+    # youtu.be/VIDEOID
+    if ($u -match '(?i)youtu\.be/([A-Za-z0-9_-]{6,})') {
+        return $Matches[1]
+    }
+    # watch?v=VIDEOID
+    if ($u -match '(?i)[?&]v=([A-Za-z0-9_-]{6,})') {
+        return $Matches[1]
+    }
+    # embed/LIVE paths
+    if ($u -match '(?i)(?:youtube\.com|youtube-nocookie\.com)/(?:embed|live)/([A-Za-z0-9_-]{6,})') {
+        return $Matches[1]
+    }
+    # music.youtube.com/watch?v=
+    if ($u -match '(?i)music\.youtube\.com/.*[?&]v=([A-Za-z0-9_-]{6,})') {
+        return $Matches[1]
+    }
+    return $null
+}
+
+function ConvertTo-YtToFileCanonicalUrl {
+    <#
+      Normalize Shorts / youtu.be / etc. to watch?v= so yt-dlp + UI behave the same.
+    #>
+    param([string]$Url)
+    if ([string]::IsNullOrWhiteSpace($Url)) { return $Url }
+    $id = Get-YtToFileVideoId -Url $Url
+    if ($id) {
+        return ('https://www.youtube.com/watch?v={0}' -f $id)
+    }
+    return $Url.Trim()
+}
+
 function Test-YtToFileUrlShape {
     <#
       Quick client-side shape check (instant UX). Full validity = yt-dlp probe.
@@ -6,13 +46,11 @@ function Test-YtToFileUrlShape {
     if ([string]::IsNullOrWhiteSpace($Url)) { return 'empty' }
     $u = $Url.Trim()
     if ($u -notmatch '^https?://') { return 'invalid' }
-    # YouTube family (video / shorts / music / live / embed / youtu.be)
-    if ($u -match '(?i)(youtube\.com|youtu\.be|youtube-nocookie\.com|music\.youtube\.com)') {
-        if ($u -match '(?i)(watch\?|youtu\.be/|shorts/|live/|embed/|music\.youtube\.com)') {
-            return 'maybe'
-        }
-        # bare youtube.com without a video path
-        return 'invalid'
+    # Any extractable video id (shorts, watch, youtu.be, embed, live, music)
+    if (Get-YtToFileVideoId -Url $u) { return 'maybe' }
+    # music playlist-style still allow probe if host is youtube family with path
+    if ($u -match '(?i)(youtube\.com|youtu\.be|youtube-nocookie\.com|music\.youtube\.com)/.+') {
+        return 'maybe'
     }
     return 'invalid'
 }
@@ -103,6 +141,9 @@ function Invoke-YtToFileProbe {
         }
     }
 
+    # Shorts / youtu.be -> watch?v= (more reliable for extractor + previews)
+    $probeUrl = ConvertTo-YtToFileCanonicalUrl -Url $Url
+
     $argList = [System.Collections.Generic.List[string]]::new()
     foreach ($a in @(
             '-J'
@@ -119,7 +160,7 @@ function Invoke-YtToFileProbe {
         $argList.Add('--remote-components')
         $argList.Add('ejs:github')
     }
-    $argList.Add($Url.Trim())
+    $argList.Add($probeUrl)
 
     $oldEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
