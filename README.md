@@ -48,7 +48,11 @@ Downloads stay on your machine. Delete the folder = uninstall.
 
 ## Install
 
-### Option A — clone
+### Supported way — `git clone` (recommended)
+
+Windows **Smart App Control / SmartScreen** treats **ZIP / Release downloads from the internet** as untrusted (scripts, VBS, unsigned EXEs). That is a Microsoft rule — not something this tool can “turn off” for free.
+
+**Clone avoids that mark**, so the normal user path is:
 
 ```powershell
 git clone https://github.com/Luckisugar/YTtoFile.git
@@ -56,16 +60,18 @@ cd YTtoFile
 .\run.bat
 ```
 
-### Option B — ZIP
-
-1. Download **Code → Download ZIP** (or a [Release](https://github.com/Luckisugar/YTtoFile/releases) when available)
-2. Extract anywhere
-3. Double-click **`run.bat`** (or **`launch.vbs`**)
+Need Git? [git-scm.com](https://git-scm.com/download/win) (or `winget install Git.Git`).
 
 First run:
 
 1. Pick **English** or **Portugues (Brasil)**
 2. If deps are missing, accept **Install deps** (yt-dlp + ffmpeg + Deno into `vendor\` — no admin, ~100MB+)
+
+### Not recommended — Download ZIP / Releases
+
+Zip/Release files from GitHub are flagged as **from the internet**. Windows may **block** `run.bat` / `launch.vbs` / scripts before the app even starts. There is **no free Authenticode certificate** that makes SmartScreen show a trusted publisher name (e.g. “drigotine”) for random GitHub tools — that requires a **paid** code-signing cert from a CA. This project does **not** ship a paid-signed binary.
+
+Use **`git clone`** instead.
 
 ---
 
@@ -115,7 +121,17 @@ Change later: **Tools → Change language…** then reopen the app.
 
 **YTtoFile** baixa videos e audio do YouTube (incluindo Shorts / Music) para **MP3** ou **MP4**, no seu PC, sem site suspeito.
 
-1. Baixe ou clone o repositorio  
+### Como instalar (certo)
+
+```powershell
+git clone https://github.com/Luckisugar/YTtoFile.git
+cd YTtoFile
+.\run.bat
+```
+
+**Nao use ZIP/Release do GitHub** se o Windows bloquear — isso e o Smart App Control / SmartScreen em arquivos “da internet”. Nao existe assinatura gratuita confiavel que coloque um nome de publisher (ex.: drigotine) nesses avisos. Caminho suportado = **git clone**.
+
+1. Clone o repositorio  
 2. Rode **`run.bat`**  
 3. Escolha o idioma na primeira abertura  
 4. Se pedir, instale as dependencias em `vendor\` (sem admin)  
