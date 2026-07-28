@@ -4,7 +4,7 @@
 
 ### Post-format Windows setup — your apps, your tweaks, one guided Apply
 
-Inspired by Chris Titus **WinUtil**, built for a **personal format-day preset**: install what you use, strip what you hate, confirm before anything runs.
+Inspired by Chris Titus **WinUtil**, built for a **PERSONAL format-day preset**: install what i want right after a clean computer format, strip what you hate, confirm before anything runs.
 
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?style=for-the-badge&logo=powershell&logoColor=white)](https://learn.microsoft.com/powershell/)
