@@ -15,7 +15,7 @@ Built for jump-cut montages (beard growth, B-roll chaos, music-video pacing). Se
 
 - **In-place** on the current timeline (optional: new timeline)
 - **Many segments** per source (you set min / max length)
-- **Clip checklist** — real multi-select (Resolve scripts can’t read timeline multi-select)
+- **Selected timeline clip** — slices the clip you clicked / under the playhead
 - **Video Only** option so source audio isn’t re-added over your music
 - **Delete N of every M segments** to make the cut shorter (e.g. 1 of every 2)
 - **Gap-free** placement + track compact (no 1-frame black flashes)
@@ -38,15 +38,15 @@ Built for jump-cut montages (beard growth, B-roll chaos, music-video pacing). Se
 
 ## Usage
 
-1. Open your project + timeline (clips on V1, music on an audio track is fine).
-2. **Workspace → Scripts → RandomSlicer**
-3. Check the clips to slice (or **All**).
-4. Set **Min / Max length** (seconds).
-5. Optional:
-   - **Shuffle segment order**
-   - **Video Only (Won't cut Audio)**
-   - **Delete N of every M segments** (e.g. `1` of every `2`)
-6. Click **Slice**.
+1. Open your project + timeline.
+2. **Click the clip** you want to slice (highlight it / park playhead on it).
+3. **Workspace → Scripts → RandomSlicer**
+4. Confirm the **Target clip** panel shows the right clip (hit **Refresh** if needed).
+5. Set **Min / Max length** (seconds).
+6. Optional: shuffle, video only, delete N of every M.
+7. Click **Slice**.
+
+To slice every clip on a track, switch target mode to **All clips on video track**.
 
 Settings are saved to:
 

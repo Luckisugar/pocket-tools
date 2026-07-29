@@ -369,46 +369,48 @@ def describe_item(item, fps):
     return "%s  |  V%d  |  %.1fs  |  frame %d" % (name, track, sec, start)
 
 
-def guess_prechecked(items, timeline, media_pool, scope, track_index):
+def get_selected_timeline_clip(timeline):
     """
-    Which checklist boxes start checked.
-    Resolve has no multi-select API — we best-effort, then user can fix checks.
+    The clip Resolve considers active on the timeline.
+    This is the clip under the playhead / the one you last clicked.
+    (Resolve has no official multi-select API for the timeline.)
     """
-    keys = set()
+    if timeline is None:
+        return None
+    try:
+        item = timeline.GetCurrentVideoItem()
+        if item is not None:
+            return item
+    except Exception as ex:
+        print("RandomSlicer: GetCurrentVideoItem failed:", ex)
+    return None
+
+
+def resolve_items_for_scope(timeline, media_pool, scope, track_index):
+    """
+    Return list of TimelineItems to slice for the chosen scope.
+    Default: currently selected / active timeline clip only.
+    """
+    scope = scope or "timeline_selected"
+    track_index = int(track_index or 1)
 
     if scope == "all_on_track":
-        for it in get_timeline_video_items(timeline, track_index):
-            keys.add(item_key(it))
-        return keys
+        items = get_timeline_video_items(timeline, track_index)
+        return items, None
 
-    # timeline_selected: current item + media-pool matches
-    try:
-        cur = timeline.GetCurrentVideoItem()
-        if cur is not None:
-            keys.add(item_key(cur))
-    except Exception:
-        pass
+    # --- selected clip (primary path) ---
+    cur = get_selected_timeline_clip(timeline)
+    if cur is not None:
+        return [cur], None
 
-    pool_keys = set()
-    try:
-        for c in media_pool.GetSelectedClips() or []:
-            k = mpi_key(c)
-            if k is not None:
-                pool_keys.add(k)
-    except Exception:
-        pass
-
-    if pool_keys:
-        for it in items:
-            try:
-                mpi = it.GetMediaPoolItem()
-            except Exception:
-                mpi = None
-            if mpi_key(mpi) in pool_keys:
-                keys.add(item_key(it))
-
-    return keys
-
+    return (
+        [],
+        "No timeline clip is selected.\n\n"
+        "1. Click ONE clip on the timeline (so it highlights)\n"
+        "2. Leave the playhead on that clip\n"
+        "3. Run RandomSlicer again (or hit Refresh)\n"
+        "4. Press Slice",
+    )
 
 def build_segments_for_item(item, min_sec, max_sec, fps, rng):
     mpi = item.GetMediaPoolItem()
@@ -948,8 +950,8 @@ def show_message(title, text):
 
 def prompt_and_run(project, media_pool, timeline, fps, saved):
     """
-    Main UI. Returns settings dict with selected item list baked in under
-    '_items', or None if cancelled.
+    Main UI. Targets the active timeline clip (GetCurrentVideoItem).
+    Returns settings with '_items', or None if cancelled.
     """
     try:
         import tkinter as tk
@@ -958,26 +960,13 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
         print("tkinter unavailable:", ex)
         return None
 
-    # Build clip list once at open
-    track = int(saved.get("video_track") or 1)
-    all_items = get_all_video_items(timeline)
-    track_items = get_timeline_video_items(timeline, track)
-
-    # For checklist we show all video items (clearer for multi-select)
-    display_items = all_items if all_items else track_items
-    pre = guess_prechecked(
-        display_items,
-        timeline,
-        media_pool,
-        saved.get("scope") or "timeline_selected",
-        track,
-    )
-
     result = {"ok": False}
+    # Live-selected items (updated on Refresh / Slice)
+    live = {"items": []}
 
     root = tk.Tk()
     root.title("RandomSlicer")
-    root.resizable(True, True)
+    root.resizable(False, False)
     try:
         root.attributes("-topmost", True)
     except Exception:
@@ -985,34 +974,109 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
 
     frm = ttk.Frame(root, padding=12)
     frm.grid(row=0, column=0, sticky="nsew")
-    root.columnconfigure(0, weight=1)
-    root.rowconfigure(0, weight=1)
-    frm.columnconfigure(0, weight=1)
 
     ttk.Label(
         frm,
         text="Tool to auto cut one or more clips into even more clips.",
     ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
 
-    # --- numeric options ---
+    # --- target clip panel (primary UX) ---
+    target_frame = ttk.LabelFrame(frm, text="Target clip", padding=8)
+    target_frame.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+
+    target_var = tk.StringVar(value="(none)")
+    target_lbl = ttk.Label(
+        target_frame,
+        textvariable=target_var,
+        font=("Segoe UI", 10, "bold"),
+        wraplength=420,
+        justify="left",
+    )
+    target_lbl.grid(row=0, column=0, columnspan=2, sticky="w")
+
+    hint_var = tk.StringVar(
+        value="Click a clip on the timeline, then Refresh (or just Slice)."
+    )
+    ttk.Label(target_frame, textvariable=hint_var, foreground="#555").grid(
+        row=1, column=0, columnspan=2, sticky="w", pady=(4, 0)
+    )
+
+    scope_var = tk.StringVar(value=str(saved.get("scope") or "timeline_selected"))
+    track_var = tk.StringVar(value=str(saved.get("video_track", 1)))
+
+    def refresh_target():
+        try:
+            tr = int(float(track_var.get().replace(",", ".")))
+        except Exception:
+            tr = 1
+        items, err = resolve_items_for_scope(
+            timeline, media_pool, scope_var.get(), tr
+        )
+        live["items"] = items or []
+        if err and not items:
+            target_var.set("(no clip selected)")
+            hint_var.set(err.replace("\n", " "))
+            return
+        if scope_var.get() == "all_on_track":
+            target_var.set(
+                "%d clip(s) on V%d" % (len(items), tr)
+                if items
+                else "(no clips on that track)"
+            )
+            hint_var.set("Will slice every clip on video track V%d." % tr)
+        elif items:
+            target_var.set(describe_item(items[0], fps))
+            hint_var.set(
+                "Active timeline clip (the one you clicked / under playhead)."
+            )
+        else:
+            target_var.set("(no clip selected)")
+            hint_var.set("Click a clip on the timeline, then Refresh.")
+
+    scope_row = ttk.Frame(target_frame)
+    scope_row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
+    ttk.Radiobutton(
+        scope_row,
+        text="Selected timeline clip",
+        variable=scope_var,
+        value="timeline_selected",
+        command=refresh_target,
+    ).pack(anchor="w")
+    ttk.Radiobutton(
+        scope_row,
+        text="All clips on video track",
+        variable=scope_var,
+        value="all_on_track",
+        command=refresh_target,
+    ).pack(anchor="w")
+
+    tr_row = ttk.Frame(target_frame)
+    tr_row.grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+    ttk.Label(tr_row, text="Video track (for 'All clips'):").pack(side="left")
+    ttk.Entry(tr_row, textvariable=track_var, width=5).pack(side="left", padx=6)
+    ttk.Button(tr_row, text="Refresh", command=refresh_target).pack(side="left")
+
+    refresh_target()
+
+    # --- options ---
     opts = ttk.Frame(frm)
-    opts.grid(row=1, column=0, columnspan=2, sticky="ew")
+    opts.grid(row=2, column=0, columnspan=2, sticky="ew")
 
     ttk.Label(opts, text="Min length (seconds)").grid(row=0, column=0, sticky="w")
     min_var = tk.StringVar(value=str(saved.get("min_sec", 2.0)))
-    ttk.Entry(opts, textvariable=min_var, width=10).grid(row=0, column=1, sticky="e", padx=4, pady=2)
+    ttk.Entry(opts, textvariable=min_var, width=10).grid(
+        row=0, column=1, sticky="e", padx=4, pady=2
+    )
 
     ttk.Label(opts, text="Max length (seconds)").grid(row=1, column=0, sticky="w")
     max_var = tk.StringVar(value=str(saved.get("max_sec", 4.0)))
-    ttk.Entry(opts, textvariable=max_var, width=10).grid(row=1, column=1, sticky="e", padx=4, pady=2)
-
-    ttk.Label(opts, text="Video track (1 = V1)").grid(row=2, column=0, sticky="w")
-    track_var = tk.StringVar(value=str(saved.get("video_track", 1)))
-    ttk.Entry(opts, textvariable=track_var, width=10).grid(row=2, column=1, sticky="e", padx=4, pady=2)
+    ttk.Entry(opts, textvariable=max_var, width=10).grid(
+        row=1, column=1, sticky="e", padx=4, pady=2
+    )
 
     shuffle_var = tk.BooleanVar(value=bool(saved.get("shuffle", False)))
     ttk.Checkbutton(opts, text="Shuffle segment order", variable=shuffle_var).grid(
-        row=3, column=0, columnspan=2, sticky="w", pady=4
+        row=2, column=0, columnspan=2, sticky="w", pady=4
     )
 
     video_only_var = tk.BooleanVar(value=bool(saved.get("video_only", False)))
@@ -1020,144 +1084,45 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
         opts,
         text="Video Only (Won't cut Audio)",
         variable=video_only_var,
-    ).grid(row=4, column=0, columnspan=2, sticky="w", pady=2)
+    ).grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
 
     new_tl_var = tk.BooleanVar(value=bool(saved.get("new_timeline", False)))
     ttk.Checkbutton(
         opts, text="Create a new timeline upon slice.", variable=new_tl_var
-    ).grid(row=5, column=0, columnspan=2, sticky="w", pady=2)
+    ).grid(row=4, column=0, columnspan=2, sticky="w", pady=2)
 
-    # --- thin / delete every ---
     thin_enable_var = tk.BooleanVar(value=bool(saved.get("thin_enable", False)))
     thin_delete_var = tk.StringVar(value=str(saved.get("thin_delete", 1)))
     thin_every_var = tk.StringVar(value=str(saved.get("thin_every", 2)))
 
     thin_row = ttk.Frame(opts)
-    thin_row.grid(row=6, column=0, columnspan=2, sticky="w", pady=4)
-    ttk.Checkbutton(
-        thin_row,
-        text="Delete",
-        variable=thin_enable_var,
-    ).pack(side="left")
-    thin_del_entry = ttk.Entry(thin_row, textvariable=thin_delete_var, width=4)
-    thin_del_entry.pack(side="left", padx=4)
+    thin_row.grid(row=5, column=0, columnspan=2, sticky="w", pady=4)
+    ttk.Checkbutton(thin_row, text="Delete", variable=thin_enable_var).pack(
+        side="left"
+    )
+    ttk.Entry(thin_row, textvariable=thin_delete_var, width=4).pack(
+        side="left", padx=4
+    )
     ttk.Label(thin_row, text="of every").pack(side="left")
-    thin_ev_entry = ttk.Entry(thin_row, textvariable=thin_every_var, width=4)
-    thin_ev_entry.pack(side="left", padx=4)
-    ttk.Label(thin_row, text="segments  (e.g. 1 of every 2 = half)").pack(side="left")
+    ttk.Entry(thin_row, textvariable=thin_every_var, width=4).pack(
+        side="left", padx=4
+    )
+    ttk.Label(thin_row, text="segments  (e.g. 1 of every 2 = half)").pack(
+        side="left"
+    )
 
     ttk.Label(opts, text="Random seed (blank = new each run)").grid(
-        row=7, column=0, sticky="w"
+        row=6, column=0, sticky="w"
     )
     seed_var = tk.StringVar(value=str(saved.get("seed") or ""))
     ttk.Entry(opts, textvariable=seed_var, width=10).grid(
-        row=7, column=1, sticky="e", padx=4, pady=2
+        row=6, column=1, sticky="e", padx=4, pady=2
     )
-
-    # --- scope preselect radios ---
-    scope_var = tk.StringVar(value=str(saved.get("scope") or "timeline_selected"))
-    ttk.Label(frm, text="Pre-select:").grid(row=2, column=0, sticky="w", pady=(10, 2))
-    scope_row = ttk.Frame(frm)
-    scope_row.grid(row=3, column=0, columnspan=2, sticky="w")
-    ttk.Radiobutton(
-        scope_row,
-        text="Best-effort timeline selection",
-        variable=scope_var,
-        value="timeline_selected",
-    ).pack(anchor="w")
-    ttk.Radiobutton(
-        scope_row,
-        text="All clips on that video track",
-        variable=scope_var,
-        value="all_on_track",
-    ).pack(anchor="w")
-
-    # --- checklist ---
-    ttk.Label(
-        frm,
-        text="Clips to slice (check the ones you want — this is the real selection):",
-    ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(10, 4))
-
-    list_frame = ttk.Frame(frm)
-    list_frame.grid(row=5, column=0, columnspan=2, sticky="nsew")
-    frm.rowconfigure(5, weight=1)
-    list_frame.columnconfigure(0, weight=1)
-
-    canvas = tk.Canvas(list_frame, height=160, highlightthickness=0)
-    scroll = ttk.Scrollbar(list_frame, orient="vertical", command=canvas.yview)
-    inner = ttk.Frame(canvas)
-    inner.bind(
-        "<Configure>",
-        lambda e: canvas.configure(scrollregion=canvas.bbox("all")),
-    )
-    canvas.create_window((0, 0), window=inner, anchor="nw")
-    canvas.configure(yscrollcommand=scroll.set)
-    canvas.grid(row=0, column=0, sticky="nsew")
-    scroll.grid(row=0, column=1, sticky="ns")
-    list_frame.rowconfigure(0, weight=1)
-
-    check_vars = []
-
-    def rebuild_checks(select_keys):
-        for child in inner.winfo_children():
-            child.destroy()
-        check_vars[:] = []
-        if not display_items:
-            ttk.Label(inner, text="(no video clips on this timeline)").grid(
-                row=0, column=0, sticky="w"
-            )
-            return
-        for i, it in enumerate(display_items):
-            var = tk.BooleanVar(value=(item_key(it) in select_keys))
-            txt = describe_item(it, fps)
-            ttk.Checkbutton(inner, text=txt, variable=var).grid(
-                row=i, column=0, sticky="w"
-            )
-            check_vars.append((var, it))
-
-    rebuild_checks(pre)
-
-    def apply_preselect():
-        try:
-            t = int(float(track_var.get().replace(",", ".")))
-        except Exception:
-            t = 1
-        keys = guess_prechecked(
-            display_items, timeline, media_pool, scope_var.get(), t
-        )
-        if scope_var.get() == "all_on_track":
-            keys = set(item_key(it) for it in get_timeline_video_items(timeline, t))
-        rebuild_checks(keys)
-
-    ttk.Button(frm, text="Refresh pre-select", command=apply_preselect).grid(
-        row=6, column=0, sticky="w", pady=4
-    )
-
-    def select_all():
-        for var, _ in check_vars:
-            var.set(True)
-
-    def select_none():
-        for var, _ in check_vars:
-            var.set(False)
-
-    btns_sel = ttk.Frame(frm)
-    btns_sel.grid(row=6, column=1, sticky="e", pady=4)
-    ttk.Button(btns_sel, text="All", command=select_all).pack(side="left", padx=2)
-    ttk.Button(btns_sel, text="None", command=select_none).pack(side="left", padx=2)
-
-    note = ttk.Label(
-        frm,
-        text=(
-            "Note: Resolve scripts cannot read multi-select on the timeline.\n"
-            "Use the checklist (or All / pre-select) so every clip you want is checked."
-        ),
-        foreground="#555",
-        justify="left",
-    )
-    note.grid(row=7, column=0, columnspan=2, sticky="w", pady=(4, 8))
 
     def collect_settings_from_ui():
+        # Always re-read selection at Slice time (user may have clicked another clip)
+        refresh_target()
+
         try:
             min_sec = float(min_var.get().replace(",", "."))
             max_sec = float(max_var.get().replace(",", "."))
@@ -1185,12 +1150,9 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
             messagebox.showerror(
                 "RandomSlicer",
                 "Delete ratio invalid.\n\n"
-                "Need: delete ≥ 1, every ≥ 2, and delete < every\n"
-                "so something is kept each group.\n\n"
-                "Examples:\n"
-                "  1 of every 2  → keep half\n"
-                "  1 of every 3  → keep ~2/3\n"
-                "  1 of every 1  → not allowed (deletes everything)",
+                "Need: delete ≥ 1, every ≥ 2, and delete < every.\n"
+                "Example: 1 of every 2 keeps half.\n"
+                "1 of every 1 is not allowed.",
             )
             return None
 
@@ -1204,11 +1166,13 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
                 messagebox.showerror("RandomSlicer", "Seed must be an integer.")
                 return None
 
-        chosen = [it for var, it in check_vars if var.get()]
+        chosen = list(live["items"] or [])
         if not chosen:
             messagebox.showerror(
                 "RandomSlicer",
-                "No clips checked.\n\nCheck the clips you want to slice, or click All.",
+                "No timeline clip selected.\n\n"
+                "Click the clip on the timeline first,\n"
+                "then press Refresh or Slice.",
             )
             return None
 
@@ -1241,7 +1205,7 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
         root.destroy()
 
     btn = ttk.Frame(frm)
-    btn.grid(row=8, column=0, columnspan=2, sticky="e", pady=(10, 0))
+    btn.grid(row=3, column=0, columnspan=2, sticky="e", pady=(12, 0))
     ttk.Button(btn, text="Cancel", command=on_cancel).pack(side="right", padx=4)
     ttk.Button(btn, text="Slice", command=on_slice).pack(side="right")
 
