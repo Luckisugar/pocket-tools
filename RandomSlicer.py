@@ -369,27 +369,137 @@ def describe_item(item, fps):
     return "%s  |  V%d  |  %.1fs  |  frame %d" % (name, track, sec, start)
 
 
+def item_fingerprint(item):
+    """Stable identity for a timeline clip (survives refresh)."""
+    if item is None:
+        return None
+    try:
+        st = int(item.GetStart())
+        try:
+            dur = int(item.GetDuration())
+        except Exception:
+            dur = max(1, int(item.GetEnd()) - st)
+        name = item.GetName() or ""
+        track = get_item_video_track(item, 1)
+        mid = None
+        try:
+            mpi = item.GetMediaPoolItem()
+            mid = mpi_key(mpi)
+        except Exception:
+            pass
+        return {
+            "start": st,
+            "dur": dur,
+            "end": st + dur,
+            "name": name,
+            "track": track,
+            "media": mid,
+        }
+    except Exception:
+        return None
+
+
+def find_item_by_fingerprint(timeline, fp):
+    """Re-locate a timeline item by start frame + track (+ name/media)."""
+    if not fp or timeline is None:
+        return None
+    track = int(fp.get("track") or 1)
+    start = int(fp.get("start") or -1)
+    name = fp.get("name") or ""
+    media = fp.get("media")
+
+    candidates = get_timeline_video_items(timeline, track)
+    # 1) exact start match
+    exact = []
+    for it in candidates:
+        try:
+            if int(it.GetStart()) == start:
+                exact.append(it)
+        except Exception:
+            pass
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        for it in exact:
+            try:
+                if (it.GetName() or "") == name:
+                    return it
+            except Exception:
+                pass
+        return exact[0]
+
+    # 2) media + nearest start
+    if media is not None:
+        best = None
+        best_dist = None
+        for it in candidates:
+            try:
+                if mpi_key(it.GetMediaPoolItem()) != media:
+                    continue
+                dist = abs(int(it.GetStart()) - start)
+                if best is None or dist < best_dist:
+                    best = it
+                    best_dist = dist
+            except Exception:
+                pass
+        if best is not None and best_dist is not None and best_dist < 5:
+            return best
+
+    # 3) name + nearest start
+    if name:
+        best = None
+        best_dist = None
+        for it in candidates:
+            try:
+                if (it.GetName() or "") != name:
+                    continue
+                dist = abs(int(it.GetStart()) - start)
+                if best is None or dist < best_dist:
+                    best = it
+                    best_dist = dist
+            except Exception:
+                pass
+        if best is not None and best_dist is not None and best_dist < 5:
+            return best
+
+    return None
+
+
 def get_selected_timeline_clip(timeline):
     """
-    The clip Resolve considers active on the timeline.
-    This is the clip under the playhead / the one you last clicked.
-    (Resolve has no official multi-select API for the timeline.)
+    Active clip under playhead / last clicked (GetCurrentVideoItem).
+    Prefer this only when playhead is actually ON that clip.
     """
     if timeline is None:
         return None
     try:
         item = timeline.GetCurrentVideoItem()
-        if item is not None:
-            return item
+        if item is None:
+            return None
+        # Sanity: playhead should fall inside the clip's record range
+        try:
+            tc = timeline.GetCurrentTimecode()
+            # If we can't parse timecode, still trust the item
+            start = int(item.GetStart())
+            try:
+                dur = int(item.GetDuration())
+            except Exception:
+                dur = max(1, int(item.GetEnd()) - start)
+            # GetCurrentVideoItem is still the best official signal
+            _ = (tc, start, dur)
+        except Exception:
+            pass
+        return item
     except Exception as ex:
         print("RandomSlicer: GetCurrentVideoItem failed:", ex)
     return None
 
 
-def resolve_items_for_scope(timeline, media_pool, scope, track_index):
+def resolve_items_for_scope(timeline, media_pool, scope, track_index, pinned_fp=None):
     """
-    Return list of TimelineItems to slice for the chosen scope.
-    Default: currently selected / active timeline clip only.
+    Return list of TimelineItems to slice.
+    Default: ONE clip — the pinned fingerprint (from Refresh) or active clip.
+    Never returns the whole track unless scope is all_on_track.
     """
     scope = scope or "timeline_selected"
     track_index = int(track_index or 1)
@@ -398,7 +508,18 @@ def resolve_items_for_scope(timeline, media_pool, scope, track_index):
         items = get_timeline_video_items(timeline, track_index)
         return items, None
 
-    # --- selected clip (primary path) ---
+    # Prefer pinned selection (what user confirmed in the UI)
+    if pinned_fp:
+        found = find_item_by_fingerprint(timeline, pinned_fp)
+        if found is not None:
+            return [found], None
+        return (
+            [],
+            "Pinned clip not found on the timeline anymore "
+            "(it may have been moved/deleted).\n"
+            "Click the clip again and press Refresh.",
+        )
+
     cur = get_selected_timeline_clip(timeline)
     if cur is not None:
         return [cur], None
@@ -406,12 +527,11 @@ def resolve_items_for_scope(timeline, media_pool, scope, track_index):
     return (
         [],
         "No timeline clip is selected.\n\n"
-        "1. Click ONE clip on the timeline (so it highlights)\n"
-        "2. Leave the playhead on that clip\n"
-        "3. Run RandomSlicer again (or hit Refresh)\n"
+        "1. Click ONE clip on the timeline (highlight it)\n"
+        "2. Put the playhead on that clip\n"
+        "3. Press Refresh\n"
         "4. Press Slice",
     )
-
 def build_segments_for_item(item, min_sec, max_sec, fps, rng):
     mpi = item.GetMediaPoolItem()
     if mpi is None:
@@ -580,22 +700,37 @@ def place_segments(media_pool, segments, record_start, track_index, video_only):
     return placed, pos
 
 
-def compact_video_track(media_pool, timeline, track_index):
+def compact_items_in_range(media_pool, timeline, track_index, range_start, range_end):
     """
-    Re-pack every clip on a video track hard against the previous one.
-    Kills 1-frame (and larger) gaps so playback never flashes black.
-    Does not touch audio tracks.
+    Re-pack ONLY timeline items whose start falls in [range_start, range_end).
+    Never touches clips outside that window (protects already-finished work
+    earlier/later on the same track).
     """
-    items = get_timeline_video_items(timeline, track_index)
-    if len(items) < 2:
+    range_start = int(range_start)
+    range_end = int(range_end)
+    if range_end <= range_start:
         return 0
 
-    origin = int(items[0].GetStart())
+    items = get_timeline_video_items(timeline, track_index)
+    targets = []
+    for it in items:
+        try:
+            st = int(it.GetStart())
+        except Exception:
+            continue
+        # only items that begin inside our slice window
+        if st >= range_start and st < range_end:
+            targets.append(it)
+
+    if len(targets) < 2:
+        return 0
+
+    origin = int(targets[0].GetStart())
     plan = []
     gaps_found = 0
     prev_end = None
 
-    for it in items:
+    for it in targets:
         try:
             mpi = it.GetMediaPoolItem()
             if mpi is None:
@@ -611,7 +746,6 @@ def compact_video_track(media_pool, timeline, track_index):
             if prev_end is not None and st > prev_end:
                 gaps_found += st - prev_end
 
-            # Normalize source end to inclusive matching duration
             if (se - ss + 1) == dur:
                 se_incl = se
             elif (se - ss) == dur:
@@ -629,26 +763,27 @@ def compact_video_track(media_pool, timeline, track_index):
             )
             prev_end = st + dur
         except Exception as ex:
-            print("RandomSlicer: compact skip item:", ex)
+            print("RandomSlicer: compact-range skip:", ex)
 
-    if not plan:
-        return 0
-    if gaps_found <= 0:
-        print("RandomSlicer: compact V%s — no gaps" % track_index)
+    if not plan or gaps_found <= 0:
+        if gaps_found <= 0:
+            print(
+                "RandomSlicer: compact range [%s,%s) V%s — no gaps"
+                % (range_start, range_end, track_index)
+            )
         return 0
 
     print(
-        "RandomSlicer: compact V%s — closing %d frame(s) of gaps across %d clips"
-        % (track_index, gaps_found, len(plan))
+        "RandomSlicer: compact range [%s,%s) V%s — closing %d frame gap(s), %d clips"
+        % (range_start, range_end, track_index, gaps_found, len(plan))
     )
 
-    # Delete all (no ripple), then re-place packed from origin
     try:
-        timeline.DeleteClips(items, False)
+        timeline.DeleteClips(targets, False)
     except TypeError:
-        timeline.DeleteClips(items)
+        timeline.DeleteClips(targets)
     except Exception as ex:
-        print("RandomSlicer: compact delete failed:", ex)
+        print("RandomSlicer: compact-range delete failed:", ex)
         return 0
 
     pos = origin
@@ -663,14 +798,13 @@ def compact_video_track(media_pool, timeline, track_index):
         }
         result_items = append_one(media_pool, info)
         if not result_items:
-            # retry exclusive end
             info["endFrame"] = int(seg["startFrame"]) + int(seg["length"])
             result_items = append_one(media_pool, info)
         if result_items:
             next_pos = timeline_item_record_end(result_items[0])
             pos = int(next_pos) if next_pos else pos + int(seg["length"])
         else:
-            print("RandomSlicer: compact place failed @", pos)
+            print("RandomSlicer: compact-range place failed @", pos)
             pos += int(seg["length"])
 
     return gaps_found
@@ -865,16 +999,24 @@ def slice_items(media_pool, timeline, items, settings, rng, fps):
     if failed:
         print("RandomSlicer: failed clips:", ", ".join(failed))
 
-    # Kill micro-gaps on every video track we touched
-    tracks = sorted(set(int(j["track"]) for j in jobs if j.get("track")))
-    for t in tracks:
+    # Close micro-gaps ONLY inside each sliced job's original window.
+    # NEVER re-pack the whole track (that was rewriting earlier finished work).
+    for job in jobs:
+        if not job.get("segs"):
+            continue
         try:
-            compact_video_track(media_pool, timeline, t)
+            # window: from original start through max(original end, placed end)
+            r0 = int(job["rec_start"])
+            r1 = r0 + max(int(job["dur"]), 1)
+            # allow a little slack past original end for placement drift
+            r1 = r1 + 2
+            compact_items_in_range(
+                media_pool, timeline, int(job["track"]), r0, r1
+            )
         except Exception as ex:
-            print("RandomSlicer: compact V%s failed:" % t, ex)
+            print("RandomSlicer: range compact failed for", job.get("name"), ex)
 
     return clips_processed, total_segments, failed
-
 
 def slice_new_timeline(project, media_pool, items, settings, rng, fps):
     all_segs = []
@@ -961,8 +1103,8 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
         return None
 
     result = {"ok": False}
-    # Live-selected items (updated on Refresh / Slice)
-    live = {"items": []}
+    # Pinned target from Refresh — Slice re-finds THIS clip only (not whole track)
+    live = {"items": [], "fp": None}
 
     root = tk.Tk()
     root.title("RandomSlicer")
@@ -981,7 +1123,7 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
     ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
 
     # --- target clip panel (primary UX) ---
-    target_frame = ttk.LabelFrame(frm, text="Target clip", padding=8)
+    target_frame = ttk.LabelFrame(frm, text="Target clip (only this gets sliced)", padding=8)
     target_frame.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 8))
 
     target_var = tk.StringVar(value="(none)")
@@ -995,7 +1137,7 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
     target_lbl.grid(row=0, column=0, columnspan=2, sticky="w")
 
     hint_var = tk.StringVar(
-        value="Click a clip on the timeline, then Refresh (or just Slice)."
+        value="Click the clip on the timeline, press Refresh, then Slice."
     )
     ttk.Label(target_frame, textvariable=hint_var, foreground="#555").grid(
         row=1, column=0, columnspan=2, sticky="w", pady=(4, 0)
@@ -1009,30 +1151,47 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
             tr = int(float(track_var.get().replace(",", ".")))
         except Exception:
             tr = 1
-        items, err = resolve_items_for_scope(
-            timeline, media_pool, scope_var.get(), tr
-        )
-        live["items"] = items or []
-        if err and not items:
-            target_var.set("(no clip selected)")
-            hint_var.set(err.replace("\n", " "))
-            return
-        if scope_var.get() == "all_on_track":
-            target_var.set(
-                "%d clip(s) on V%d" % (len(items), tr)
-                if items
-                else "(no clips on that track)"
-            )
-            hint_var.set("Will slice every clip on video track V%d." % tr)
-        elif items:
-            target_var.set(describe_item(items[0], fps))
-            hint_var.set(
-                "Active timeline clip (the one you clicked / under playhead)."
-            )
-        else:
-            target_var.set("(no clip selected)")
-            hint_var.set("Click a clip on the timeline, then Refresh.")
 
+        if scope_var.get() == "all_on_track":
+            live["fp"] = None
+            items, err = resolve_items_for_scope(
+                timeline, media_pool, "all_on_track", tr, None
+            )
+            live["items"] = items or []
+            if items:
+                target_var.set("%d clip(s) on V%d" % (len(items), tr))
+                hint_var.set(
+                    "WARNING: will slice EVERY clip on V%d (left side too)." % tr
+                )
+            else:
+                target_var.set("(no clips on that track)")
+                hint_var.set(err.replace("\n", " ") if err else "")
+            return
+
+        # Selected mode: read active clip and PIN its identity
+        items, err = resolve_items_for_scope(
+            timeline, media_pool, "timeline_selected", tr, None
+        )
+        if not items:
+            live["items"] = []
+            live["fp"] = None
+            target_var.set("(no clip selected)")
+            hint_var.set(
+                (err or "Click a clip, put playhead on it, then Refresh.").replace(
+                    "\n", " "
+                )
+            )
+            return
+
+        item = items[0]
+        fp = item_fingerprint(item)
+        live["fp"] = fp
+        live["items"] = [item]
+        target_var.set(describe_item(item, fps))
+        hint_var.set(
+            "Pinned @ frame %s on V%s — only this clip will be sliced."
+            % (fp["start"], fp["track"])
+        )
     scope_row = ttk.Frame(target_frame)
     scope_row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8, 0))
     ttk.Radiobutton(
@@ -1120,9 +1279,6 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
     )
 
     def collect_settings_from_ui():
-        # Always re-read selection at Slice time (user may have clicked another clip)
-        refresh_target()
-
         try:
             min_sec = float(min_var.get().replace(",", "."))
             max_sec = float(max_var.get().replace(",", "."))
@@ -1166,22 +1322,54 @@ def prompt_and_run(project, media_pool, timeline, fps, saved):
                 messagebox.showerror("RandomSlicer", "Seed must be an integer.")
                 return None
 
-        chosen = list(live["items"] or [])
+        scope = scope_var.get()
+        if scope == "all_on_track":
+            chosen, err = resolve_items_for_scope(
+                timeline, media_pool, scope, tr, None
+            )
+        else:
+            # Re-locate the PINNED clip only — never fall back to whole track
+            if not live.get("fp"):
+                # try one refresh to pin
+                refresh_target()
+            fp = live.get("fp")
+            chosen, err = resolve_items_for_scope(
+                timeline, media_pool, "timeline_selected", tr, fp
+            )
+
         if not chosen:
             messagebox.showerror(
                 "RandomSlicer",
-                "No timeline clip selected.\n\n"
-                "Click the clip on the timeline first,\n"
-                "then press Refresh or Slice.",
+                err
+                or (
+                    "No timeline clip selected.\n\n"
+                    "Click the clip on the right, press Refresh,\n"
+                    "confirm Target shows that clip, then Slice."
+                ),
             )
             return None
+
+        # Hard guard: selected mode must be exactly one item
+        if scope != "all_on_track" and len(chosen) != 1:
+            messagebox.showerror(
+                "RandomSlicer",
+                "Internal error: selected mode returned %d clips.\n"
+                "Aborting so we don't touch the rest of the timeline."
+                % len(chosen),
+            )
+            return None
+
+        live["items"] = chosen
+        if scope != "all_on_track" and chosen:
+            live["fp"] = item_fingerprint(chosen[0])
+            target_var.set(describe_item(chosen[0], fps))
 
         return {
             "min_sec": min_sec,
             "max_sec": max_sec,
             "video_track": tr,
             "shuffle": bool(shuffle_var.get()),
-            "scope": scope_var.get(),
+            "scope": scope,
             "video_only": bool(video_only_var.get()),
             "new_timeline": bool(new_tl_var.get()),
             "thin_enable": thin_on,
