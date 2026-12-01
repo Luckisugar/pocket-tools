@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+ui-language.txt
+.preflight-write
+*.lnk
+_*.pdf
+_*.png
+_look.py
