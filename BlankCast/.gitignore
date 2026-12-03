@@ -1,0 +1,10 @@
+secrets/
+work/
+logs/
+client_secret*.json
+credentials.json
+token.json
+ui-language.txt
+last-error.txt
+*.mp4
+*.log
