@@ -1,0 +1,9 @@
+backups/
+state/
+vendor/
+activity-log.txt
+ui-language.txt
+last-error.txt
+*.tmp
+.DS_Store
+Thumbs.db
