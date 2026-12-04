@@ -1,0 +1,26 @@
+# Local runtime (Install deps fills these)
+vendor/
+temp/
+output/
+
+# User preference / local state (clean uninstall = delete folder)
+ui-language.txt
+last-error.txt
+last-apply.txt
+
+# OS / editor noise
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.log
+.vscode/
+.idea/
+
+# Optional local builds / stage zips
+dist/
+*.zip
+
+# Keep launcher source; ignore accidental junk under release/
+release/*
+!release/Launcher.cs
+!release/README.txt
