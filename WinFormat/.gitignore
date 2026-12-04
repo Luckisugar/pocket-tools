@@ -1,0 +1,9 @@
+logs/
+*.log
+ui-language.txt
+last-apply.txt
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
