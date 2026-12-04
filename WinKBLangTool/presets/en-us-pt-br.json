@@ -1,0 +1,10 @@
+﻿{
+  "Name": "English (US) + Portuguese (Brazil) keyboard",
+  "Description": "Display language stays English (United States). Only the Portuguese (Brazil) keyboard layout is kept. Hotkeys off recommended.",
+  "Mode": "Single",
+  "LanguageTag": "en-US",
+  "KeyboardLayoutId": "00000416",
+  "DisableHotkeys": true,
+  "ClearSubstitutes": true,
+  "FixDefault": true
+}

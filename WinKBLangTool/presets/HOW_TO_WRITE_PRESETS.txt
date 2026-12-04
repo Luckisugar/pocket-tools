@@ -1,0 +1,67 @@
+WinKBLang presets
+=================
+Presets are simple JSON files in this folder. Load them with "Load preset".
+Save the current Goal/Options with "Save preset" in the app.
+
+File rules
+----------
+- Extension: .json
+- Encoding: UTF-8
+- One preset = one file
+- File name (without .json) is what appears in the dropdown
+
+Minimal Single-layout preset
+----------------------------
+{
+  "Name": "My English + Brazil keyboard",
+  "Description": "Optional human text",
+  "Mode": "Single",
+  "LanguageTag": "en-US",
+  "KeyboardLayoutId": "00000416",
+  "DisableHotkeys": true,
+  "ClearSubstitutes": true,
+  "FixDefault": true
+}
+
+Fields
+------
+Name                 Display name (optional but nice)
+Description          Longer text (optional)
+Mode                 "Single" | "Multi" | "HotkeysOnly" | "WindowsDefault" | "Restore"
+LanguageTag          Primary Windows language tag, e.g. en-US, pt-BR
+KeyboardLayoutId     One keyboard KLID for Mode=Single (8 hex digits)
+KeyboardLayoutIds    Array of KLIDs for Mode=Multi
+DisableHotkeys       true = turn off Win+Space / Alt+Shift style switches
+ClearSubstitutes     true = clear HKCU keyboard Substitutes (recommended)
+FixDefault           true = also fix login-session preload (needs Admin)
+
+Common keyboard layout IDs (KLID)
+---------------------------------
+00000409   US (QWERTY)
+00020409   US International
+00000416   Portuguese (Brazil)
+00010416   Portuguese (Brazil ABNT2)
+00000816   Portuguese (Portugal)
+0000040C   French
+00000407   German
+0000040A   Spanish
+0000080A   Spanish (Latin America)
+
+Multi example
+-------------
+See: multi-en-us-us-and-pt-br.json
+
+Hotkeys-only example
+--------------------
+See: hotkeys-off-only.json
+
+Tips
+----
+- Prefer Mode=Single when you only want ONE keyboard (kills ghost US layouts).
+- LanguageTag is the Windows *language* (UI/spellcheck family), not necessarily
+  the same as the keyboard country. Example: en-US + 00000416 = English OS language
+  with a Brazilian keyboard.
+- After editing JSON by hand, click Re-diagnose or restart WinKBLang to refresh
+  the dropdown if a new file does not appear (Save preset refreshes automatically).
+
+Credit: https://github.com/Luckisugar

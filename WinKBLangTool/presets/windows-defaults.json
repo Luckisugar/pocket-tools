@@ -1,0 +1,10 @@
+﻿{
+  "Name": "Windows defaults (auto-detect)",
+  "Description": "Soft-reset keyboard/language toward what Windows thinks is default on this PC. Detects UI/system language + default keyboard. Does not force login-session (.DEFAULT) without a separate confirmation.",
+  "Mode": "WindowsDefault",
+  "DisableHotkeys": false,
+  "ClearSubstitutes": true,
+  "FixDefault": false,
+  "HideIndicator": false,
+  "PurgeTray": false
+}

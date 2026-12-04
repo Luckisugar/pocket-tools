@@ -1,0 +1,12 @@
+backups/
+last-apply.txt
+ui-language.txt
+last-error.txt
+*.log
+__pycache__/
+.DS_Store
+Thumbs.db
+
+dist/
+release/
+

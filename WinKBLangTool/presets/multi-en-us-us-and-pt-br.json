@@ -1,0 +1,13 @@
+﻿{
+  "Name": "English (US) with US + Portuguese Brazil keyboards",
+  "Description": "Allowlist example: keep both US QWERTY and Portuguese (Brazil) under en-US.",
+  "Mode": "Multi",
+  "LanguageTag": "en-US",
+  "KeyboardLayoutIds": [
+    "00000409",
+    "00000416"
+  ],
+  "DisableHotkeys": false,
+  "ClearSubstitutes": true,
+  "FixDefault": true
+}
