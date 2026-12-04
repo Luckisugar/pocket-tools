@@ -35,7 +35,9 @@ function Get-BlankTitle {
 }
 
 function Get-BlankChannelChar {
-    return [string][char]0x0674
+    # YouTube rejects an empty name, the hamza, and the hangul fillers.
+    # U+A78F is a real Latin letter and renders as one dot. One try only.
+    return [string][char]0xA78F
 }
 
 function Format-ByteSize([int64]$Bytes) {
@@ -44,20 +46,94 @@ function Format-ByteSize([int64]$Bytes) {
 }
 
 function Format-Clock([double]$Seconds) {
+    # [int] rounds. The same cast was turning 2:44 into 3:44.
     $s = [int][math]::Floor($Seconds)
-    $h = [int]($s / 3600)
-    $m = [int](($s % 3600) / 60)
-    $r = $s % 60
-    if ($h -gt 0) { return ("{0}:{1:00}:{2:00}" -f $h, $m, $r) }
-    return ("{0}:{1:00}" -f $m, $r)
+    if ($s -lt 0) { $s = 0 }
+    $afterHours = 0
+    $h = [math]::DivRem($s, 3600, [ref]$afterHours)
+    $secs = 0
+    $m = [math]::DivRem($afterHours, 60, [ref]$secs)
+    if ($h -gt 0) { return ("{0}:{1:00}:{2:00}" -f $h, $m, $secs) }
+    return ("{0}:{1:00}" -f $m, $secs)
 }
 
 function Format-ChapterStamp([int]$Seconds) {
-    $h = [int]($Seconds / 3600)
-    $m = [int](($Seconds % 3600) / 60)
-    $r = $Seconds % 60
-    if ($h -gt 0) { return ("{0}:{1:00}:{2:00}" -f $h, $m, $r) }
-    return ("{0:00}:{1:00}" -f $m, $r)
+    # [int] rounds. 164 / 60 is 2.73, and that cast was turning 02:44 into 03:44.
+    if ($Seconds -lt 0) { $Seconds = 0 }
+    $afterHours = 0
+    $h = [math]::DivRem($Seconds, 3600, [ref]$afterHours)
+    $secs = 0
+    $m = [math]::DivRem($afterHours, 60, [ref]$secs)
+    if ($h -gt 0) { return ("{0}:{1:00}:{2:00}" -f $h, $m, $secs) }
+    return ("{0:00}:{1:00}" -f $m, $secs)
+}
+
+function ConvertTo-NaturalKey([string]$Name) {
+    return [regex]::Replace($Name.ToLowerInvariant(), '\d+', { param($m) $m.Value.PadLeft(8, '0') })
+}
+
+function Sort-AudioPaths {
+    param([string[]]$Paths)
+    return @(@($Paths) | Sort-Object { ConvertTo-NaturalKey ([IO.Path]::GetFileName($_)) }, { $_ })
+}
+
+function Get-MovedOrder {
+    param(
+        [int]$Count,
+        [int[]]$Selected,
+        [ValidateSet("up", "down")][string]$Direction
+    )
+    $order = New-Object int[] $Count
+    for ($i = 0; $i -lt $Count; $i++) { $order[$i] = $i }
+    if ($Count -ge 2) {
+        $picked = New-Object "System.Collections.Generic.HashSet[int]"
+        foreach ($i in @($Selected)) {
+            if ($i -ge 0 -and $i -lt $Count) { [void]$picked.Add([int]$i) }
+        }
+        if ($picked.Count -gt 0 -and $Direction -eq "up") {
+            for ($i = 1; $i -lt $Count; $i++) {
+                if ($picked.Contains($order[$i]) -and -not $picked.Contains($order[$i - 1])) {
+                    $tmp = $order[$i - 1]
+                    $order[$i - 1] = $order[$i]
+                    $order[$i] = $tmp
+                }
+            }
+        } elseif ($picked.Count -gt 0) {
+            for ($i = $Count - 2; $i -ge 0; $i--) {
+                if ($picked.Contains($order[$i]) -and -not $picked.Contains($order[$i + 1])) {
+                    $tmp = $order[$i + 1]
+                    $order[$i + 1] = $order[$i]
+                    $order[$i] = $tmp
+                }
+            }
+        }
+    }
+    return [pscustomobject]@{ Order = $order }
+}
+
+function Get-SongTitle([string]$Path, [int]$Index) {
+    $name = [IO.Path]::GetFileNameWithoutExtension($Path)
+    if ($null -eq $name) { $name = "" }
+    $name = ($name -replace '[\r\n]+', ' ').Trim()
+    if ([string]::IsNullOrWhiteSpace($name)) { return ("Track {0}" -f ($Index + 1)) }
+    return $name
+}
+
+function New-ChapterText {
+    param([object[]]$Tracks)
+    $cursor = 0.0
+    $lines = New-Object System.Collections.Generic.List[string]
+    $i = 0
+    foreach ($t in @($Tracks)) {
+        $title = [string]$t.Name
+        if ([string]::IsNullOrWhiteSpace($title)) { $title = ("Track {0}" -f ($i + 1)) }
+        $title = ($title -replace '[\r\n]+', ' ').Trim()
+        $stamp = [int][math]::Floor($cursor)
+        $lines.Add(("{0} {1}" -f (Format-ChapterStamp $stamp), $title))
+        $cursor += [double]$t.Seconds
+        $i++
+    }
+    return ($lines.ToArray() -join "`r`n")
 }
 
 function Quote-ProcArg([string]$Text) {
@@ -176,7 +252,7 @@ function Test-InvisibleLabel([string]$Text) {
     if ([string]::IsNullOrWhiteSpace($Text)) { return $true }
     foreach ($ch in $Text.ToCharArray()) {
         $code = [int]$ch
-        if ($code -eq 0x3164 -or $code -eq 0x2800 -or $code -eq 0x0674 -or $code -eq 0x1160) { continue }
+        if ($code -eq 0x3164 -or $code -eq 0xFFA0 -or $code -eq 0x2800 -or $code -eq 0x0674 -or $code -eq 0x1160 -or $code -eq 0xA78F) { continue }
         if ([char]::IsWhiteSpace($ch)) { continue }
         return $false
     }
@@ -332,6 +408,7 @@ function Invoke-StillMux {
         [string]$Ffmpeg,
         [string]$Image,
         [string]$Audio,
+        [string[]]$Audios = @(),
         [string]$OutFile,
         [string]$ThumbFile,
         [ValidateSet("video", "short")][string]$Format,
@@ -354,12 +431,29 @@ function Invoke-StillMux {
     if ($TrimShort) { $target = [math]::Min($Duration, $script:ShortMaxSeconds) }
     if ($Progress) { $Progress.Prefix = "Building" }
 
+    $inputs = @(@($Audios) | Where-Object { $_ })
+    if ($inputs.Count -eq 0 -and $Audio) { $inputs = @($Audio) }
+    if ($inputs.Count -eq 0) { throw "No audio." }
+
     $argList = @(
         "-y", "-hide_banner", "-loglevel", "error", "-nostdin",
         "-progress", "pipe:1",
-        "-loop", "1", "-framerate", "1", "-i", $Image,
-        "-i", $Audio,
-        "-map", "0:v:0", "-map", "1:a:0",
+        "-loop", "1", "-framerate", "1", "-i", $Image
+    )
+    foreach ($one in $inputs) { $argList += @("-i", $one) }
+    if ($inputs.Count -eq 1) {
+        $argList += @("-map", "0:v:0", "-map", "1:a:0")
+    } else {
+        $stages = @()
+        $labels = @()
+        for ($i = 1; $i -le $inputs.Count; $i++) {
+            $stages += ("[{0}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a{0}]" -f $i)
+            $labels += "[a$i]"
+        }
+        $fc = ($stages -join ";") + ";" + ($labels -join "") + ("concat=n={0}:v=0:a=1[aout]" -f $inputs.Count)
+        $argList += @("-filter_complex", $fc, "-map", "0:v:0", "-map", "[aout]")
+    }
+    $argList += @(
         "-vf", $vf,
         "-c:v", "libx264", "-tune", "stillimage", "-preset", "veryfast", "-crf", "32",
         "-r", "1", "-pix_fmt", "yuv420p",
@@ -376,6 +470,110 @@ function Invoke-StillMux {
         $thumbArgs = @("-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-i", $Image, "-vf", $tvf, "-frames:v", "1", "-q:v", "10", $ThumbFile)
         Invoke-Ffmpeg -Ffmpeg $Ffmpeg -ArgList $thumbArgs -Cancel $Cancel -ProcSlot $ProcSlot -Duration 1 -Progress $null
     }
+}
+
+function Format-FfmpegNumber([double]$Value) {
+    return [string]::Format([Globalization.CultureInfo]::InvariantCulture, "{0:0.###}", $Value)
+}
+
+function Test-AudioStream([string]$Ffprobe, [string]$Path) {
+    $out = & $Ffprobe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 -- $Path 2>$null
+    $line = $out | Select-Object -First 1
+    return -not [string]::IsNullOrWhiteSpace([string]$line)
+}
+
+function Invoke-ClipJoin {
+    param(
+        [string]$Ffmpeg,
+        [string[]]$Clips,
+        [string[]]$Audios = @(),
+        [string]$OutFile,
+        [string]$ThumbFile,
+        [ValidateSet("video", "short")][string]$Format,
+        [bool]$TrimShort,
+        [double]$Duration,
+        [System.Threading.CancellationToken]$Cancel,
+        $ProcSlot,
+        $Progress
+    )
+    $clips = @(@($Clips) | Where-Object { $_ })
+    if ($clips.Count -eq 0) { throw "No clips." }
+    $inputs = @(@($Audios) | Where-Object { $_ })
+    if ($inputs.Count -eq 0) { throw "No audio. The clips loop for the length of the songs." }
+    $ffprobe = Find-Tool "ffprobe"
+    if (-not $ffprobe) { throw "ffprobe was not found." }
+    if ($Format -eq "short") {
+        $w = 1080; $h = 1920
+        $tw = 1080; $th = 1920
+    } else {
+        $w = 1920; $h = 1080
+        $tw = 1280; $th = 720
+    }
+    $outDir = Split-Path -Parent $OutFile
+    if (-not (Test-Path -LiteralPath $outDir)) { New-Item -ItemType Directory -Path $outDir | Out-Null }
+    $target = $Duration
+    if ($TrimShort) { $target = [math]::Min($Duration, $script:ShortMaxSeconds) }
+    if ($target -le 0) { throw "The songs have no length, so the clips have nothing to loop over." }
+
+    $clipSum = 0.0
+    foreach ($one in $clips) { $clipSum += Get-MediaDuration $ffprobe $one }
+    $loopFile = Join-Path $outDir "clip-loop-src.mp4"
+    try {
+        if ($Progress) { $Progress.Prefix = "Joining clips" }
+        $stages = @()
+        $labels = @()
+        for ($i = 0; $i -lt $clips.Count; $i++) {
+            $scale = "scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,format=yuv420p,setpts=PTS-STARTPTS"
+            $stages += ("[{0}:v]{1}[v{0}]" -f $i, $scale)
+            $labels += "[v$i]"
+        }
+        $fc = ($stages -join ";") + ";" + ($labels -join "") + ("concat=n={0}:v=1:a=0[vout]" -f $clips.Count)
+        $joinArgs = @("-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-progress", "pipe:1")
+        foreach ($one in $clips) { $joinArgs += @("-i", $one) }
+        $joinArgs += @(
+            "-filter_complex", $fc,
+            "-map", "[vout]", "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30", "-g", "30",
+            $loopFile
+        )
+        Invoke-Ffmpeg -Ffmpeg $Ffmpeg -ArgList $joinArgs -Cancel $Cancel -ProcSlot $ProcSlot -Duration $clipSum -Progress $Progress
+
+        if ($Progress) { $Progress.Prefix = "Building" }
+        $argList = @(
+            "-y", "-hide_banner", "-loglevel", "error", "-nostdin",
+            "-progress", "pipe:1",
+            "-fflags", "+genpts",
+            "-stream_loop", "-1", "-i", $loopFile
+        )
+        foreach ($one in $inputs) { $argList += @("-i", $one) }
+        if ($inputs.Count -eq 1) {
+            $argList += @("-map", "0:v:0", "-map", "1:a:0")
+        } else {
+            $stages = @()
+            $labels = @()
+            for ($i = 1; $i -le $inputs.Count; $i++) {
+                $stages += ("[{0}:a]aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS[a{0}]" -f $i)
+                $labels += "[a$i]"
+            }
+            $mix = ($stages -join ";") + ";" + ($labels -join "") + ("concat=n={0}:v=0:a=1[aout]" -f $inputs.Count)
+            $argList += @("-filter_complex", $mix, "-map", "0:v:0", "-map", "[aout]")
+        }
+        $argList += @(
+            "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-t", (Format-FfmpegNumber $target),
+            "-shortest",
+            "-movflags", "+faststart",
+            $OutFile
+        )
+        Invoke-Ffmpeg -Ffmpeg $Ffmpeg -ArgList $argList -Cancel $Cancel -ProcSlot $ProcSlot -Duration $target -Progress $Progress
+    } finally {
+        Remove-Item -LiteralPath $loopFile -Force -ErrorAction SilentlyContinue
+    }
+
+    $tvf = "scale=${tw}:${th}:force_original_aspect_ratio=decrease,pad=${tw}:${th}:(ow-iw)/2:(oh-ih)/2:color=black"
+    $thumbArgs = @("-y", "-hide_banner", "-loglevel", "error", "-nostdin", "-i", $clips[0], "-vf", $tvf, "-frames:v", "1", "-q:v", "3", $ThumbFile)
+    Invoke-Ffmpeg -Ffmpeg $Ffmpeg -ArgList $thumbArgs -Cancel $Cancel -ProcSlot $ProcSlot -Duration 1 -Progress $null
 }
 
 function Invoke-Ffmpeg {
@@ -802,6 +1000,51 @@ function Invoke-SelfTest([string]$Root) {
     $codes = @($title.ToCharArray() | ForEach-Object { [int]$_ })
     $expect = (@(0x3164) * 10) + @(32) + (@(0x3164) * 6)
     if (($codes -join ",") -ne ($expect -join ",")) { $fails += "blank title codepoints" }
+    $name = Get-BlankChannelChar
+    $nameCodes = @($name.ToCharArray() | ForEach-Object { [int]$_ })
+    if (($nameCodes -join ",") -ne "42895") { $fails += "blank channel name codepoints" }
+    if (-not (Test-InvisibleLabel $name)) { $fails += "blank channel name not treated as blank" }
+    $made = New-ChapterText -Tracks @(
+        [pscustomobject]@{ Name = "Sunset Convenience"; Seconds = 164 },
+        [pscustomobject]@{ Name = "Tokyo Lemonade"; Seconds = 3571 },
+        [pscustomobject]@{ Name = "Mango Skyline"; Seconds = 1764 }
+    )
+    $fromFiles = Parse-Chapters -Text $made -Duration 5499
+    if ($fromFiles.Errors.Count -gt 0) { $fails += ("file chapters: " + ($fromFiles.Errors -join "; ")) }
+    if ($fromFiles.Items.Count -ne 3 -or $fromFiles.Items[0].Sec -ne 0 -or $fromFiles.Items[1].Sec -ne 164 -or $fromFiles.Items[2].Sec -ne 3735) {
+        $fails += "file chapters times wrong"
+    }
+    if ($fromFiles.Description -notmatch "Sunset Convenience") { $fails += "file chapters dropped the song name" }
+    if ((Format-ChapterStamp 164) -ne "02:44" -or (Format-ChapterStamp 3735) -ne "1:02:15" -or (Format-ChapterStamp 59) -ne "00:59") {
+        $fails += "chapter stamp rounding"
+    }
+    if ((Format-Clock 164) -ne "2:44" -or (Format-Clock 3735) -ne "1:02:15" -or (Format-Clock 59) -ne "0:59") {
+        $fails += "clock rounding"
+    }
+    $oauthDir = Join-Path ([IO.Path]::GetTempPath()) ("blankcast-oauth-" + [guid]::NewGuid().ToString("n"))
+    New-Item -ItemType Directory -Path $oauthDir | Out-Null
+    try {
+        [IO.File]::WriteAllText((Join-Path $oauthDir "token.json"), '{"installed":{"client_id":"skip","client_secret":"skip"}}')
+        if (Get-OAuthClient $oauthDir) { $fails += "token.json was treated as the oauth client" }
+        [IO.File]::WriteAllText((Join-Path $oauthDir "client.json"), '{"installed":{"client_id":"test-id","client_secret":"test-secret"}}')
+        $found = Get-OAuthClient $oauthDir
+        if (-not $found -or $found.ClientId -ne "test-id" -or $found.ClientSecret -ne "test-secret") { $fails += "oauth client json not read" }
+    } finally {
+        Remove-Item -LiteralPath $oauthDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $ordered = @(Sort-AudioPaths @("C:\x\10 Late.mp3", "C:\x\2 Early.mp3", "C:\x\1 First.mp3"))
+    $orderNames = @($ordered | ForEach-Object { [IO.Path]::GetFileName($_) })
+    if (($orderNames -join "|") -ne "1 First.mp3|2 Early.mp3|10 Late.mp3") { $fails += ("audio sort: " + ($orderNames -join "|")) }
+    $moved = (Get-MovedOrder -Count 4 -Selected @(2) -Direction "up").Order
+    if (($moved -join ",") -ne "0,2,1,3") { $fails += ("move up: " + ($moved -join ",")) }
+    $moved = (Get-MovedOrder -Count 4 -Selected @(1) -Direction "up").Order
+    if (($moved -join ",") -ne "1,0,2,3") { $fails += ("move up to front: " + ($moved -join ",")) }
+    $moved = (Get-MovedOrder -Count 4 -Selected @(0) -Direction "down").Order
+    if (($moved -join ",") -ne "1,0,2,3") { $fails += ("move down: " + ($moved -join ",")) }
+    $moved = (Get-MovedOrder -Count 4 -Selected @(1, 2) -Direction "up").Order
+    if (($moved -join ",") -ne "1,2,0,3") { $fails += ("move block: " + ($moved -join ",")) }
+    $moved = (Get-MovedOrder -Count 4 -Selected @(0) -Direction "up").Order
+    if (($moved -join ",") -ne "0,1,2,3") { $fails += ("move top stayed: " + ($moved -join ",")) }
     $dash = [char]0x2014
     $good = Parse-Chapters -Text ("00:00 {0} Sunset Convenience`n02:44 {0} Tokyo Lemonade`n1:02:15 {0} Mango Skyline" -f $dash) -Duration 5499
     if ($good.Errors.Count -gt 0) { $fails += ("good chapters: " + ($good.Errors -join "; ")) }
@@ -835,7 +1078,42 @@ function Invoke-SelfTest([string]$Root) {
             Invoke-StillMux -Ffmpeg $ff -Image $png -Audio $wav -OutFile $mp4 -ThumbFile $thumb -Format video -TrimShort $false -Duration 1 -Cancel $cts.Token -ProcSlot $slot -Progress $null
             $dur = Get-MediaDuration -Ffprobe $fp -Path $mp4
             if ($dur -lt 0.8 -or $dur -gt 1.6) { $fails += "mux duration $dur" }
+            $wav2 = Join-Path $dir "selftest-b.wav"
+            & $ff -y -hide_banner -loglevel error -f lavfi -i "sine=frequency=880:sample_rate=44100:duration=1" -c:a pcm_s16le $wav2
+            if ($LASTEXITCODE -ne 0) { $fails += "could not make the second test tone" }
+            else {
+                $joined = Join-Path $dir "selftest-joined.mp4"
+                Invoke-StillMux -Ffmpeg $ff -Image $png -Audios @($wav, $wav2) -OutFile $joined -ThumbFile $thumb -Format video -TrimShort $false -Duration 2 -Cancel $cts.Token -ProcSlot $slot -Progress $null
+                $dur2 = Get-MediaDuration -Ffprobe $fp -Path $joined
+                if ($dur2 -lt 1.6 -or $dur2 -gt 2.6) { $fails += "joined mux duration $dur2" }
+                Remove-Item -LiteralPath $wav2, $joined -ErrorAction SilentlyContinue
+            }
             if (-not (Test-Path $thumb)) { $fails += "thumb missing" }
+            $silent = Join-Path $dir "selftest-silent.mp4"
+            $sound = Join-Path $dir "selftest-sound.mp4"
+            $clipSong = Join-Path $dir "selftest-clip-song.wav"
+            $joinedClips = Join-Path $dir "selftest-clips.mp4"
+            $clipThumb = Join-Path $dir "selftest-clip-thumb.jpg"
+            & $ff -y -hide_banner -loglevel error -f lavfi -i "anullsrc=channel_layout=stereo:sample_rate=48000:duration=3" -c:a pcm_s16le $clipSong
+            & $ff -y -hide_banner -loglevel error -f lavfi -i "color=c=blue:s=160x90:r=30:d=1" -c:v libx264 -pix_fmt yuv420p $silent
+            & $ff -y -hide_banner -loglevel error -f lavfi -i "color=c=red:s=320x180:r=24:d=1" -f lavfi -i "sine=frequency=440:sample_rate=44100:duration=1" -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac $sound
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $silent) -or -not (Test-Path $sound) -or -not (Test-Path $clipSong)) { $fails += "could not make the test clips" }
+            else {
+                Invoke-ClipJoin -Ffmpeg $ff -Clips @($silent, $sound) -Audios @($clipSong) -OutFile $joinedClips -ThumbFile $clipThumb -Format video -TrimShort $false -Duration 3 -Cancel $cts.Token -ProcSlot $slot -Progress $null
+                $durClips = Get-MediaDuration -Ffprobe $fp -Path $joinedClips
+                if ($durClips -lt 2.7 -or $durClips -gt 3.5) { $fails += "clip loop duration $durClips" }
+                if (-not (Test-AudioStream $fp $joinedClips)) { $fails += "song audio missing from clip loop" }
+                $volLog = & $ff -hide_banner -i $joinedClips -af volumedetect -f null - 2>&1 | Out-String
+                $leaked = $true
+                if ($volLog -match 'max_volume:\s*-inf') { $leaked = $false }
+                elseif ($volLog -match 'max_volume:\s*(-?\d+(?:\.\d+)?)') {
+                    $vol = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+                    if ($vol -le -40) { $leaked = $false }
+                }
+                if ($leaked) { $fails += "clip audio was kept" }
+                if (-not (Test-Path $clipThumb)) { $fails += "clip thumb missing" }
+            }
+            Remove-Item -LiteralPath $silent, $sound, $clipSong, $joinedClips, $clipThumb -ErrorAction SilentlyContinue
             $shortThumb = Join-Path $dir "selftest-short-thumb.jpg"
             Invoke-StillMux -Ffmpeg $ff -Image $png -Audio $wav -OutFile $short -ThumbFile $shortThumb -Format short -TrimShort $false -Duration 1 -Cancel $cts.Token -ProcSlot $slot -Progress $null
             $probe = & $fp -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 -- $short

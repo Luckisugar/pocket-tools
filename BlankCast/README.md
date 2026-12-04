@@ -30,11 +30,9 @@ Pick the audio and the picture. Pick which account. Regular video or Short. Song
 
 Windows 10 or 11. [PowerShell 7](https://github.com/PowerShell/PowerShell) is preferred. Windows PowerShell 5.1 still opens the window.
 
-```bat
-run.bat
-```
+Double-click `BlankCast.exe`. `run.bat` opens that same program.
 
-`run.bat` starts the window and does not leave a terminal behind. ffmpeg is not bundled. The first preflight says if it is missing. **Activity → Install ffmpeg** installs Gyan.FFmpeg with winget.
+ffmpeg is not bundled. The first preflight says if it is missing. **Activity → Install ffmpeg** installs Gyan.FFmpeg with winget.
 
 First launch asks English or Português. The choice is saved in `ui-language.txt` next to the app. Delete that file to pick again.
 
@@ -44,16 +42,16 @@ Uninstall = delete the folder. Also revoke BlankCast at [myaccount.google.com/pe
 
 ## Use
 
-1. Drop the Google **Desktop** OAuth JSON in the BlankCast folder. **Folder** on the main bar opens it.
-2. **Add account**. The browser asks which Google account. Sign in once per channel you want in the list.
+1. Click **Add account**. BlankCast uses the Desktop OAuth JSON already in this folder. If none is there, a file picker opens. **Open folder** only shows the folder. It does not choose the file.
+2. The browser asks which Google account. Sign in once per channel you want in the list.
 3. Pick **Regular video** or **Short**.
-4. Pick the audio and the still image. The image should be a picture of the music you are uploading.
-5. Optional: type song marks, or **Load list** from a `.txt` file.
+4. Pick one or more audio files, and the still image. The image should be a picture of the music you are uploading. The files start in name order, so `1`, `2`, `10` stay in that order. Move up and Move down put a song where you want it, and the chapters follow. Or pick video clips instead of the cover. Those join in the same name order, their audio is dropped, and they loop for the length of the songs.
+5. The chapter box fills itself. Each file name is a song, and the time is how long the files before it are. That list is the YouTube description. Rename a line if the file name is ugly. **Load list** still replaces the box from a `.txt` file.
 6. Privacy defaults to **Public**. Recommendations need Public. Unlisted and Private stay off the feed.
 7. **Make preview**. Play it locally.
 8. **Upload**. The confirm box names the account, the shape, the privacy, the length, the size, and the song count.
 
-The title sent to YouTube is a blank character (U+3164), the same pattern as those thumbnail-only music cards. The description is the chapter list, or one blank character when you leave the song box empty. Tags stay empty.
+The title sent to YouTube is a blank character (U+3164), the same pattern as those thumbnail-only music cards. The description is the chapter list built from the audio files, or one blank character when you clear the song box. Tags stay empty. Several files are joined, in that name order, into one video.
 
 **Activity** opens the log on the right. **Hide** shrinks the window. It starts closed and stays closed unless you open it. **Preflight** and **Clear** live in that header. The banner under the buttons is only the one-line result.
 
@@ -65,7 +63,7 @@ One Desktop OAuth client covers every channel. Each **Add account** opens Google
 
 In Google Cloud: enable **YouTube Data API v3**, create an OAuth client of type **Desktop**, download the JSON into this folder. On the consent screen, keep the app in Testing and add each Google account as a test user. If Google shows an unverified-app page, use Advanced and continue.
 
-**Optional: make the channel name look blank** copies U+0674 (ARABIC LETTER HIGH HAMZA) and tells you where to paste it. YouTube Studio → Customization → Basic info → name. The @handle cannot be blank, and this app does not rename the channel for you. It is not part of the upload.
+**Optional: make the channel name look blank** copies U+A78F (LATIN LETTER SINOLOGICAL DOT). YouTube rejects an empty name, the hamza, and the hangul fillers. This is one real letter that draws as a dot. Paste it once in YouTube Studio → Customization → Basic info → name. If YouTube refuses it, stop. More rejected names can lock changes for 24 hours. The @handle cannot be blank, and this app does not rename the channel for you. It is not part of the upload.
 
 While the consent screen stays in Testing, a sign-in lasts about 7 days. Add the account again after that. The free quota is about six uploads a day.
 
@@ -77,7 +75,7 @@ Song lines are written into the description. YouTube turns them into chapters. F
 
 > Make sure that the first timestamp you list starts with 00:00. Your video should have at least three timestamps listed in ascending order. The minimum length for video chapters is 10 seconds.
 
-BlankCast blocks the upload on a bad line, a first stamp that is not 00:00, a backwards stamp, a gap under 10 seconds, a stamp past the end of the audio, or a description over 5000 characters. One or two songs is a warning, and the upload still goes. An empty box uploads with a blank description.
+Picking the audio writes one line per file: `00:00` for the first, then the running length. BlankCast blocks the upload on a bad line, a first stamp that is not 00:00, a backwards stamp, a gap under 10 seconds, a stamp past the end of the audio, or a description over 5000 characters. One or two songs is a warning, and the upload still goes. An empty box uploads with a blank description. A song under 10 seconds makes the next stamp too close, and the upload stops until that line is fixed.
 
 Accepted lines look like `00:00 Sunset Convenience` or `02:44 — Tokyo Lemonade`. The file sent to YouTube uses `00:00 — Name`, and `1:02:15 — Name` once the song is past an hour.
 
@@ -119,28 +117,26 @@ First launch asks for the UI language. The choice is stored next to the tool as 
 
 ## Português (Brasil)
 
-O BlankCast sobe um áudio seu com uma imagem parada. O título vai em branco. Os nomes das músicas viram capítulos. Dá para guardar várias contas do YouTube e escolher qual recebe o envio, e escolher vídeo normal ou Short.
+O BlankCast sobe um áudio seu com uma imagem parada, ou, no lugar da capa, repete um ou mais vídeos sem o áudio deles pela duração das músicas. O título vai em branco. Os nomes das músicas viram capítulos. Dá para guardar várias contas do YouTube e escolher qual recebe o envio, e escolher vídeo normal ou Short.
 
-```bat
-run.bat
-```
+Dá um duplo clique em `BlankCast.exe`. O `run.bat` abre o mesmo programa.
 
-O `run.bat` abre a janela sem deixar o terminal aberto. O ffmpeg não vem junto. Se faltar, **Atividade → Instalar ffmpeg**.
+O ffmpeg não vem junto. Se faltar, **Atividade → Instalar ffmpeg**.
 
 A primeira abertura pergunta o idioma. A escolha fica em `ui-language.txt`. Apaga esse arquivo para escolher de novo.
 
 Desinstalar = apagar a pasta. Revoga o BlankCast em [myaccount.google.com/permissions](https://myaccount.google.com/permissions).
 
-1. Coloca o JSON do cliente OAuth **Desktop** na pasta. **Pasta** abre ela.
-2. **Adicionar conta**. O navegador deixa escolher a conta Google. Uma vez por canal.
+1. Clica em **Adicionar conta**. O BlankCast usa o JSON OAuth Desktop que ja estiver na pasta. Se nao estiver, abre um seletor de arquivo. **Abrir pasta** so mostra a pasta. Nao escolhe o arquivo.
+2. O navegador deixa escolher a conta Google. Uma vez por canal.
 3. Escolhe **vídeo normal** ou **Short**.
-4. Escolhe o áudio e a imagem. A imagem tem que ser da música que você está enviando.
-5. Opcional: marcas das músicas, ou **Abrir lista** num `.txt`.
+4. Escolhe um ou mais áudios e a imagem. A imagem tem que ser da música que você está enviando. A ordem é pelo nome do arquivo, então `1`, `2`, `10` ficam nessa ordem.
+5. A caixa de capítulos se preenche sozinha. O nome do arquivo é a música, e o tempo é a soma dos arquivos anteriores. Essa lista é a descrição do YouTube. Dá para renomear uma linha. **Abrir lista** ainda troca a caixa por um `.txt`.
 6. A privacidade começa em **Público**. Recomendação pede Público.
 7. **Montar prévia**. Escuta no PC.
 8. **Enviar**. A confirmação diz a conta, o formato, a privacidade, a duração, o tamanho e quantas músicas.
 
-O título é o caractere em branco U+3164. A descrição é a lista de capítulos, ou um caractere em branco se a caixa estiver vazia. Tags ficam vazias.
+O título é o caractere em branco U+3164. A descrição é a lista de capítulos feita a partir dos áudios, ou um caractere em branco se a caixa for esvaziada. Tags ficam vazias. Vários arquivos viram um vídeo só, na ordem do nome.
 
 **Atividade** abre o registro do lado. **Ocultar** encolhe a janela. Ele começa fechado. **Preflight** e **Limpar** ficam nesse cabeçalho.
 
@@ -148,7 +144,7 @@ Uma cliente OAuth Desktop serve para todos os canais. Cada **Adicionar conta** g
 
 No Google Cloud: ativa a **YouTube Data API v3**, cria um cliente OAuth do tipo **Desktop**, baixa o JSON para esta pasta. Na tela de consentimento, deixa em Testing e adiciona cada conta Google como usuário de teste. Se o Google mostrar o aviso de app não verificado, usa Avançado e continua.
 
-**Opcional: deixar o nome do canal em branco** copia U+0674 e diz onde colar. YouTube Studio → Personalização → Informações básicas → nome. O @handle não pode ficar em branco, e o app não renomeia o canal. Não faz parte do envio.
+**Opcional: deixar o nome do canal em branco** copia U+A78F (LATIN LETTER SINOLOGICAL DOT). O YouTube recusa um nome vazio, o hamza e os preenchimentos hangul. É uma letra de verdade que aparece como um ponto. Cola uma vez em YouTube Studio → Personalização → Informações básicas → nome. Se o YouTube recusar, para. Mais recusas podem travar a troca por 24 horas. O @handle não pode ficar em branco, e o app não renomeia o canal. Não faz parte do envio.
 
 Com a tela de consentimento em Testing, o login dura cerca de 7 dias. A cota grátis é cerca de seis envios por dia.
 

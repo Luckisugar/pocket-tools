@@ -107,6 +107,11 @@ $script:BusFault = $false
 $script:Preview = $null
 $script:Accounts = @()
 $script:AudioSeconds = -1
+$script:AudioFiles = @()
+$script:AudioTracks = @()
+$script:ClipTracks = @()
+$script:ClipFiles = @()
+$script:ClipSeconds = -1
 $script:Ffmpeg = $null
 $script:Ffprobe = $null
 $script:Client = $null
@@ -143,6 +148,123 @@ function Get-FormatName {
     return "video"
 }
 
+function Get-AudioSignature {
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($p in @($script:AudioFiles)) {
+        if (-not $p -or -not (Test-Path -LiteralPath $p)) { return "" }
+        $ticks = (Get-Item -LiteralPath $p).LastWriteTimeUtc.Ticks
+        $parts.Add("$ticks|$p")
+    }
+    return ($parts.ToArray() -join "`n")
+}
+
+function Test-AudioReady {
+    $files = @($script:AudioFiles)
+    if ($files.Count -eq 0) { return $false }
+    foreach ($p in $files) {
+        if (-not (Test-Path -LiteralPath $p)) { return $false }
+    }
+    return $true
+}
+
+function Get-ChapterTitles([string]$Text) {
+    $titles = New-Object System.Collections.Generic.List[string]
+    foreach ($line in ($Text -split "`r?`n")) {
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        $dash = [string]([char]0x2014) + [string]([char]0x2013) + "-"
+        if ($line -match ("^\s*(?:\d+:)?\d+:\d+\s+(?:[" + $dash + "]\s*)?(.*\S)\s*$")) {
+            $titles.Add($Matches[1].Trim())
+        } else {
+            return @()
+        }
+    }
+    return $titles.ToArray()
+}
+
+function Update-DurationLabel {
+    $full = Get-SourceSeconds
+    if ($full -lt 0) {
+        $script:DurationLbl.Text = S "duration_empty"
+        return
+    }
+    $final = Get-ActiveSeconds
+    if ($final -lt ($full - 0.5)) {
+        $script:DurationLbl.Text = (S "duration_trim") -f (Format-Clock $final), (Format-Clock $full)
+    } else {
+        $script:DurationLbl.Text = (S "duration_total") -f (Format-Clock $final)
+    }
+}
+
+function Set-SongTracks($Tracks) {
+    $script:AudioTracks = @($Tracks)
+    $files = @()
+    $sum = 0.0
+    $script:SongList.Items.Clear()
+    foreach ($t in $script:AudioTracks) {
+        $files += [string]$t.Path
+        $sum += [double]$t.Seconds
+        [void]$script:SongList.Items.Add(("{0}   {1}" -f (Format-Clock $t.Seconds), [string]$t.Name))
+    }
+    $script:AudioFiles = $files
+    if ($files.Count -eq 0) { $script:AudioSeconds = -1 } else { $script:AudioSeconds = $sum }
+    if ($files.Count -eq 0) { $script:ChapterBox.Text = "" }
+    else { $script:ChapterBox.Text = New-ChapterText -Tracks $script:AudioTracks }
+    $script:WatchUrl = ""
+    Update-DurationLabel
+    Update-ChapterStatus
+    Update-Summary
+    Update-Actions
+}
+
+function Move-SelectedSongs([string]$Direction) {
+    if ($script:Busy) { return }
+    $tracks = @($script:AudioTracks)
+    $n = $tracks.Count
+    if ($n -lt 2) { return }
+    $sel = @($script:SongList.SelectedIndices)
+    if ($sel.Count -eq 0) { return }
+    $order = (Get-MovedOrder -Count $n -Selected $sel -Direction $Direction).Order
+    $changed = $false
+    for ($i = 0; $i -lt $n; $i++) {
+        if ([int]$order[$i] -ne $i) { $changed = $true; break }
+    }
+    if (-not $changed) { return }
+    $titles = @(Get-ChapterTitles $script:ChapterBox.Text)
+    $useTitles = ($titles.Count -eq $n)
+    $picked = New-Object "System.Collections.Generic.HashSet[int]"
+    foreach ($i in $sel) { [void]$picked.Add([int]$i) }
+    $kept = @()
+    $newSel = @()
+    for ($i = 0; $i -lt $n; $i++) {
+        $src = [int]$order[$i]
+        $t = $tracks[$src]
+        $name = [string]$t.Name
+        if ($useTitles -and -not [string]::IsNullOrWhiteSpace([string]$titles[$src])) { $name = [string]$titles[$src] }
+        $kept += [pscustomobject]@{ Path = [string]$t.Path; Name = $name; Seconds = [double]$t.Seconds }
+        if ($picked.Contains($src)) { $newSel += $i }
+    }
+    Set-SongTracks $kept
+    foreach ($i in $newSel) { $script:SongList.SetSelected($i, $true) }
+    if ($newSel.Count -gt 0) { $script:SongList.TopIndex = [Math]::Max(0, ($newSel[0] - 2)) }
+}
+
+function Remove-SelectedSongs {
+    $drop = New-Object "System.Collections.Generic.HashSet[int]"
+    foreach ($i in @($script:SongList.SelectedIndices)) { [void]$drop.Add([int]$i) }
+    if ($drop.Count -eq 0) { return }
+    $titles = @(Get-ChapterTitles $script:ChapterBox.Text)
+    $useTitles = ($titles.Count -eq $script:AudioTracks.Count)
+    $kept = @()
+    for ($i = 0; $i -lt $script:AudioTracks.Count; $i++) {
+        if ($drop.Contains($i)) { continue }
+        $t = $script:AudioTracks[$i]
+        $name = [string]$t.Name
+        if ($useTitles -and -not [string]::IsNullOrWhiteSpace($titles[$i])) { $name = $titles[$i] }
+        $kept += [pscustomobject]@{ Path = [string]$t.Path; Name = $name; Seconds = [double]$t.Seconds }
+    }
+    Set-SongTracks $kept
+}
+
 function Get-ChapterDuration {
     if ($script:AudioSeconds -lt 0) { return -1 }
     if ((Get-FormatName) -eq "short" -and $script:TrimBox.Checked) {
@@ -151,8 +273,71 @@ function Get-ChapterDuration {
     return $script:AudioSeconds
 }
 
+function Test-ClipMode {
+    return @($script:ClipFiles).Count -gt 0
+}
+
+function Get-ClipSignature {
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($p in @($script:ClipFiles)) {
+        if (-not $p -or -not (Test-Path -LiteralPath $p)) { return "" }
+        $ticks = (Get-Item -LiteralPath $p).LastWriteTimeUtc.Ticks
+        $parts.Add("$ticks|$p")
+    }
+    return ($parts.ToArray() -join "`n")
+}
+
+function Get-SourceSeconds {
+    return [double]$script:AudioSeconds
+}
+
+function Get-ActiveSeconds {
+    $full = Get-SourceSeconds
+    if ($full -lt 0) { return -1 }
+    if ((Get-FormatName) -eq "short" -and $script:TrimBox.Checked) {
+        return [math]::Min($full, $script:ShortMaxSeconds)
+    }
+    return $full
+}
+
+function Set-ClipTracks($Tracks) {
+    $script:ClipTracks = @($Tracks)
+    $files = @()
+    $sum = 0.0
+    $script:ClipList.Items.Clear()
+    foreach ($t in $script:ClipTracks) {
+        $files += [string]$t.Path
+        $sum += [double]$t.Seconds
+        [void]$script:ClipList.Items.Add(("{0}   {1}" -f (Format-Clock $t.Seconds), [string]$t.Name))
+    }
+    $script:ClipFiles = $files
+    if ($files.Count -eq 0) { $script:ClipSeconds = -1 } else { $script:ClipSeconds = $sum }
+    $script:WatchUrl = ""
+    Update-DurationLabel
+    Update-ChapterStatus
+    Update-Summary
+    Update-Actions
+}
+
+function Remove-SelectedClips {
+    $drop = New-Object "System.Collections.Generic.HashSet[int]"
+    foreach ($i in @($script:ClipList.SelectedIndices)) { [void]$drop.Add([int]$i) }
+    if ($drop.Count -eq 0) { return }
+    $titles = @(Get-ChapterTitles $script:ChapterBox.Text)
+    $useTitles = ($titles.Count -eq $script:ClipTracks.Count)
+    $kept = @()
+    for ($i = 0; $i -lt $script:ClipTracks.Count; $i++) {
+        if ($drop.Contains($i)) { continue }
+        $t = $script:ClipTracks[$i]
+        $name = [string]$t.Name
+        if ($useTitles -and -not [string]::IsNullOrWhiteSpace($titles[$i])) { $name = $titles[$i] }
+        $kept += [pscustomobject]@{ Path = [string]$t.Path; Name = $name; Seconds = [double]$t.Seconds }
+    }
+    Set-ClipTracks $kept
+}
+
 function Update-ChapterStatus {
-    $parsed = Parse-Chapters -Text $script:ChapterBox.Text -Duration (Get-ChapterDuration)
+    $parsed = Parse-Chapters -Text $script:ChapterBox.Text -Duration (Get-ActiveSeconds)
     $script:ChapterParse = $parsed
     if ($parsed.Errors.Count -gt 0) {
         $script:ChapterStatus.ForeColor = $BadFg
@@ -171,15 +356,17 @@ function Update-ChapterStatus {
 }
 
 function Update-Summary {
-    if ($script:AudioSeconds -lt 0 -or -not $script:ImageBox.Text) {
+    Update-DurationLabel
+    if ((Get-SourceSeconds) -lt 0) {
         $script:Summary.Text = S "summary_empty"
+        $script:Summary.LinkArea = New-Object Windows.Forms.LinkArea(0, 0)
         return
     }
-    $secs = $script:AudioSeconds
-    if ((Get-FormatName) -eq "short" -and $script:TrimBox.Checked) { $secs = [math]::Min($secs, $script:ShortMaxSeconds) }
-    $est = Format-ByteSize (Get-SizeEstimate $secs)
+    $secs = Get-ActiveSeconds
+    if (Test-ClipMode) { $est = Format-ByteSize ([int64]($secs * (2500000 + 192000) / 8)) }
+    else { $est = Format-ByteSize (Get-SizeEstimate $secs) }
     $text = (S "summary") -f (Format-Clock $secs), $est
-    if ((Get-FormatName) -eq "video" -and $script:AudioSeconds -gt (15 * 60)) {
+    if ((Get-FormatName) -eq "video" -and (Get-SourceSeconds) -gt (15 * 60)) {
         $text = $text + "  " + (S "under_15")
     }
     if ($script:WatchUrl) { $text = $script:WatchUrl }
@@ -196,23 +383,26 @@ function Test-PreviewFresh {
     $p = $script:Preview
     if ($p.Format -ne (Get-FormatName)) { return $false }
     if ([bool]$p.Trim -ne [bool]$script:TrimBox.Checked) { return $false }
-    if ($p.Audio -ne $script:AudioBox.Text -or $p.Image -ne $script:ImageBox.Text) { return $false }
-    if (-not (Test-Path -LiteralPath $script:AudioBox.Text)) { return $false }
+    if ([string]$p.ClipSig -ne (Get-ClipSignature)) { return $false }
+    if ($p.AudioSig -ne (Get-AudioSignature)) { return $false }
+    if (Test-ClipMode) {
+        if (-not (Test-Path -LiteralPath $p.Video)) { return $false }
+        return $true
+    }
+    if ($p.Image -ne $script:ImageBox.Text) { return $false }
+    if (-not (Test-AudioReady)) { return $false }
     if (-not (Test-Path -LiteralPath $script:ImageBox.Text)) { return $false }
-    $at = (Get-Item -LiteralPath $script:AudioBox.Text).LastWriteTimeUtc.Ticks
     $it = (Get-Item -LiteralPath $script:ImageBox.Text).LastWriteTimeUtc.Ticks
-    if ($at -ne $p.AudioTicks -or $it -ne $p.ImageTicks) { return $false }
+    if ($it -ne $p.ImageTicks) { return $false }
     if (-not (Test-Path -LiteralPath $p.Video)) { return $false }
     return $true
 }
 
 function Update-Actions {
-    $shortNeedsTrim = (Get-FormatName) -eq "short" -and $script:AudioSeconds -gt 180 -and -not $script:TrimBox.Checked
+    $shortNeedsTrim = (Get-FormatName) -eq "short" -and (Get-SourceSeconds) -gt 180 -and -not $script:TrimBox.Checked
     $script:TrimBox.Enabled = ((Get-FormatName) -eq "short" -and -not $script:Busy)
-    $files = $false
-    if ($script:AudioBox.Text -and $script:ImageBox.Text) {
-        $files = (Test-Path -LiteralPath $script:AudioBox.Text) -and (Test-Path -LiteralPath $script:ImageBox.Text)
-    }
+    $hasImage = $script:ImageBox.Text -and (Test-Path -LiteralPath $script:ImageBox.Text)
+    $files = (Test-AudioReady) -and ($hasImage -or (Test-ClipMode))
     $script:BuildBtn.Enabled = (-not $script:Busy) -and $script:Ffmpeg -and $files -and -not $shortNeedsTrim
     $accountOk = $script:AccountList.SelectedIndex -ge 0
     $chaptersOk = $script:ChapterParse -and $script:ChapterParse.Errors.Count -eq 0
@@ -221,6 +411,28 @@ function Update-Actions {
     $script:RemoveBtn.Enabled = (-not $script:Busy) -and $accountOk
     $script:PlayBtn.Enabled = (-not $script:Busy) -and (Test-PreviewFresh)
     $script:CancelBtn.Enabled = [bool]$script:Busy
+    $songPicked = $script:SongList -and $script:SongList.SelectedIndex -ge 0
+    $script:RemoveSongBtn.Enabled = (-not $script:Busy) -and $songPicked
+    $canUp = $false
+    $canDown = $false
+    if ((-not $script:Busy) -and $songPicked -and @($script:AudioTracks).Count -gt 1) {
+        $sel = @($script:SongList.SelectedIndices)
+        $n = @($script:AudioTracks).Count
+        $upOrder = (Get-MovedOrder -Count $n -Selected $sel -Direction "up").Order
+        $downOrder = (Get-MovedOrder -Count $n -Selected $sel -Direction "down").Order
+        for ($i = 0; $i -lt $n; $i++) {
+            if ([int]$upOrder[$i] -ne $i) { $canUp = $true }
+            if ([int]$downOrder[$i] -ne $i) { $canDown = $true }
+        }
+    }
+    if ($script:MoveUpBtn) { $script:MoveUpBtn.Enabled = $canUp }
+    if ($script:MoveDownBtn) { $script:MoveDownBtn.Enabled = $canDown }
+    $hasCover = ($script:ImageBox.Text -and (Test-Path -LiteralPath $script:ImageBox.Text)) -or (Test-ClipMode)
+    $script:ListBtn.Enabled = (-not $script:Busy) -and $hasCover
+    if ($script:SongList) { $script:SongList.Enabled = -not $script:Busy }
+    $clipPicked = $script:ClipList -and $script:ClipList.SelectedIndex -ge 0
+    if ($script:RemoveClipBtn) { $script:RemoveClipBtn.Enabled = (-not $script:Busy) -and $clipPicked }
+    if ($script:ClipList) { $script:ClipList.Enabled = -not $script:Busy }
     $script:VideoRadio.Enabled = -not $script:Busy
     $script:ShortRadio.Enabled = -not $script:Busy
     if ($script:InstallBtn) { $script:InstallBtn.Enabled = (-not $script:Busy) -and (-not $script:Ffmpeg) }
@@ -506,16 +718,26 @@ $script:TrimBox.Visible = $false
 $content.Controls.Add($script:TrimBox)
 
 $script:HeadFiles = New-Lbl (S "files") $FontB $Text
-$script:AudioLbl = New-Lbl (S "audio") $Font $Text
-$script:AudioBox = New-Object Windows.Forms.TextBox
-$script:AudioBox.ReadOnly = $true
-$script:AudioBox.Font = $FontS
-$script:AudioBox.BackColor = $Field
-$script:AudioBox.ForeColor = $Text
-$script:AudioBox.BorderStyle = "FixedSingle"
-$content.Controls.Add($script:AudioBox)
-$audioBtn = New-Btn (S "browse") 0 0 120 $false
+$script:SongList = New-Object Windows.Forms.ListBox
+$script:SongList.Font = $FontS
+$script:SongList.BackColor = $Field
+$script:SongList.ForeColor = $Text
+$script:SongList.BorderStyle = "FixedSingle"
+$script:SongList.SelectionMode = "MultiExtended"
+$script:SongList.IntegralHeight = $false
+$script:SongList.HorizontalScrollbar = $true
+$content.Controls.Add($script:SongList)
+$audioBtn = New-Btn (S "browse") 0 0 128 $false
 $content.Controls.Add($audioBtn)
+$script:RemoveSongBtn = New-Btn (S "remove_song") 0 0 128 $false
+$content.Controls.Add($script:RemoveSongBtn)
+$script:MoveUpBtn = New-Btn (S "move_up") 0 0 128 $false
+$content.Controls.Add($script:MoveUpBtn)
+$script:MoveDownBtn = New-Btn (S "move_down") 0 0 128 $false
+$content.Controls.Add($script:MoveDownBtn)
+$script:DurationLbl = New-Lbl (S "duration_empty") $FontB $Accent
+$script:ListBtn = New-Btn (S "list_preview") 0 0 160 $false
+$content.Controls.Add($script:ListBtn)
 $script:ImageLbl = New-Lbl (S "image") $Font $Text
 $script:ImageBox = New-Object Windows.Forms.TextBox
 $script:ImageBox.ReadOnly = $true
@@ -526,6 +748,20 @@ $script:ImageBox.BorderStyle = "FixedSingle"
 $content.Controls.Add($script:ImageBox)
 $imageBtn = New-Btn (S "browse") 0 0 120 $false
 $content.Controls.Add($imageBtn)
+$script:ClipHint = New-Lbl (S "clips_hint") $FontS $Muted
+$script:ClipList = New-Object Windows.Forms.ListBox
+$script:ClipList.Font = $FontS
+$script:ClipList.BackColor = $Field
+$script:ClipList.ForeColor = $Text
+$script:ClipList.BorderStyle = "FixedSingle"
+$script:ClipList.SelectionMode = "MultiExtended"
+$script:ClipList.IntegralHeight = $false
+$script:ClipList.HorizontalScrollbar = $true
+$content.Controls.Add($script:ClipList)
+$clipBtn = New-Btn (S "browse_clips") 0 0 128 $false
+$content.Controls.Add($clipBtn)
+$script:RemoveClipBtn = New-Btn (S "remove_clip") 0 0 128 $false
+$content.Controls.Add($script:RemoveClipBtn)
 
 $script:HeadChapters = New-Lbl (S "chapters") $FontB $Text
 $loadBtn = New-Btn (S "load_chapters") 0 0 140 $false
@@ -609,14 +845,23 @@ function Update-Layout {
     }
 
     $script:HeadFiles.SetBounds(16, $y, 668, 24); $y += 28
-    $script:AudioLbl.SetBounds(16, ($y + 2), 70, 24)
-    $script:AudioBox.SetBounds(88, $y, 460, 26)
-    $audioBtn.SetBounds(556, ($y - 4), 120, 34)
-    $y += 40
+    $script:SongList.SetBounds(16, $y, 520, 160)
+    $audioBtn.SetBounds(548, $y, 128, 34)
+    $script:MoveUpBtn.SetBounds(548, ($y + 42), 128, 34)
+    $script:MoveDownBtn.SetBounds(548, ($y + 84), 128, 34)
+    $script:RemoveSongBtn.SetBounds(548, ($y + 126), 128, 34)
+    $y += 168
+    $script:DurationLbl.SetBounds(16, $y, 668, 28); $y += 32
+    $script:ListBtn.SetBounds(16, $y, 160, 34); $y += 42
     $script:ImageLbl.SetBounds(16, ($y + 2), 70, 24)
     $script:ImageBox.SetBounds(88, $y, 460, 26)
     $imageBtn.SetBounds(556, ($y - 4), 120, 34)
-    $y += 44
+    $y += 40
+    $script:ClipHint.SetBounds(16, $y, 668, 32); $y += 34
+    $script:ClipList.SetBounds(16, $y, 520, 100)
+    $clipBtn.SetBounds(548, $y, 128, 34)
+    $script:RemoveClipBtn.SetBounds(548, ($y + 42), 128, 34)
+    $y += 108
 
     $script:HeadChapters.SetBounds(16, $y, 400, 24)
     $loadBtn.SetBounds(544, ($y - 4), 140, 32)
@@ -721,30 +966,169 @@ $script:Summary.Add_LinkClicked({
     if ($script:WatchUrl) { Start-Process $script:WatchUrl }
 })
 
+function Show-ListPreview {
+    $path = [string]$script:ImageBox.Text
+    if ((-not $path -or -not (Test-Path -LiteralPath $path)) -and (Test-ClipMode) -and $script:Ffmpeg) {
+        $path = Join-Path $script:AppRoot "work\list-frame.jpg"
+        $frameDir = Split-Path -Parent $path
+        if (-not (Test-Path -LiteralPath $frameDir)) { New-Item -ItemType Directory -Path $frameDir | Out-Null }
+        & $script:Ffmpeg -y -hide_banner -loglevel error -i $script:ClipFiles[0] -frames:v 1 -q:v 3 $path
+    }
+    if (-not $path -or -not (Test-Path -LiteralPath $path)) {
+        [Windows.Forms.MessageBox]::Show((S "list_need_cover"), (S "error_title"), "OK", "Information") | Out-Null
+        return
+    }
+    $isShort = (Get-FormatName) -eq "short"
+    $tw = 360
+    $th = 202
+    if ($isShort) { $tw = 180; $th = 320 }
+    $src = $null
+    try { $src = [Drawing.Image]::FromFile($path) } catch {
+        [Windows.Forms.MessageBox]::Show((S "list_bad_image"), (S "error_title"), "OK", "Information") | Out-Null
+        return
+    }
+    $bmp = New-Object Drawing.Bitmap $tw, $th
+    $g = [Drawing.Graphics]::FromImage($bmp)
+    $g.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.Clear([Drawing.Color]::Black)
+    $scale = [Math]::Max($tw / $src.Width, $th / $src.Height)
+    $dw = $src.Width * $scale
+    $dh = $src.Height * $scale
+    $g.DrawImage($src, [single](($tw - $dw) / 2), [single](($th - $dh) / 2), [single]$dw, [single]$dh)
+    $src.Dispose()
+    $secs = Get-ActiveSeconds
+    if ($secs -ge 0) {
+        $badge = Format-Clock $secs
+        $badgeFont = New-Object Drawing.Font("Segoe UI", 9, [Drawing.FontStyle]::Bold)
+        $size = $g.MeasureString($badge, $badgeFont)
+        $bw = [int]$size.Width + 12
+        $bh = [int]$size.Height + 4
+        $bx = $tw - $bw - 6
+        $by = $th - $bh - 6
+        $brush = New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(200, 0, 0, 0))
+        $g.FillRectangle($brush, $bx, $by, $bw, $bh)
+        $g.DrawString($badge, $badgeFont, [Drawing.Brushes]::White, ($bx + 6), ($by + 1))
+        $brush.Dispose()
+        $badgeFont.Dispose()
+    }
+    $g.Dispose()
+    $channel = Get-BlankChannelChar
+    $i = $script:AccountList.SelectedIndex
+    if ($i -ge 0 -and $i -lt $script:Accounts.Count) {
+        $title = [string]$script:Accounts[$i].title
+        if (-not (Test-InvisibleLabel $title)) { $channel = $title }
+    }
+    $cardW = [Math]::Max($tw, 360)
+    $dlg = New-Object Windows.Forms.Form
+    $dlg.Text = S "list_preview_title"
+    $dlg.StartPosition = "CenterParent"
+    $dlg.FormBorderStyle = "FixedDialog"
+    $dlg.MaximizeBox = $false
+    $dlg.MinimizeBox = $false
+    $dlg.BackColor = [Drawing.Color]::FromArgb(15, 15, 15)
+    $dlg.ClientSize = New-Object Drawing.Size (($cardW + 48), ($th + 160))
+    $pic = New-Object Windows.Forms.PictureBox
+    $pic.Image = $bmp
+    $pic.SetBounds(24, 16, $tw, $th)
+    $pic.SizeMode = "Normal"
+    $dlg.Controls.Add($pic)
+    $titleLbl = New-Object Windows.Forms.Label
+    $titleLbl.Text = Get-BlankTitle
+    $titleLbl.Font = New-Object Drawing.Font("Segoe UI", 14, [Drawing.FontStyle]::Bold)
+    $titleLbl.ForeColor = [Drawing.Color]::White
+    $titleLbl.SetBounds(24, ($th + 24), $cardW, 28)
+    $dlg.Controls.Add($titleLbl)
+    $ch = New-Object Windows.Forms.Label
+    $ch.Text = $channel
+    $ch.Font = New-Object Drawing.Font("Segoe UI", 11)
+    $ch.ForeColor = [Drawing.Color]::FromArgb(170, 170, 170)
+    $ch.SetBounds(24, ($th + 54), $cardW, 24)
+    $dlg.Controls.Add($ch)
+    $note = New-Object Windows.Forms.Label
+    $note.Text = S "list_preview_note"
+    $note.Font = $FontS
+    $note.ForeColor = [Drawing.Color]::FromArgb(140, 140, 140)
+    $note.SetBounds(24, ($th + 84), $cardW, 56)
+    $dlg.Controls.Add($note)
+    $dlg.Add_FormClosed({
+        if ($pic.Image) { $pic.Image.Dispose(); $pic.Image = $null }
+    })
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+}
 $audioBtn.Add_Click({
     $dlg = New-Object Windows.Forms.OpenFileDialog
+    $dlg.Multiselect = $true
     $dlg.Filter = "Audio|*.mp3;*.wav;*.flac;*.m4a;*.aac;*.ogg;*.opus;*.wma|All|*.*"
     if ($dlg.ShowDialog() -ne "OK") { return }
-    $script:AudioBox.Text = $dlg.FileName
-    $script:AudioSeconds = -1
+    $paths = @(Sort-AudioPaths @($dlg.FileNames))
+    if (-not $script:Ffprobe) {
+        Write-Log "ffprobe is missing, so the song lengths cannot be read."
+        return
+    }
+    $tracks = @()
+    $i = 0
     try {
-        if ($script:Ffprobe) { $script:AudioSeconds = Get-MediaDuration $script:Ffprobe $dlg.FileName }
+        foreach ($p in $paths) {
+            $dur = Get-MediaDuration $script:Ffprobe $p
+            $tracks += [pscustomobject]@{ Path = $p; Name = (Get-SongTitle $p $i); Seconds = $dur }
+            $i++
+        }
     } catch {
         Write-Log $_.Exception.Message
+        return
     }
-    $script:WatchUrl = ""
-    Update-Summary
-    Update-ChapterStatus
-    Update-Actions
+    Set-SongTracks $tracks
 })
+$script:RemoveSongBtn.Add_Click({ Remove-SelectedSongs })
+$script:MoveUpBtn.Add_Click({ Move-SelectedSongs "up" })
+$script:MoveDownBtn.Add_Click({ Move-SelectedSongs "down" })
+$script:SongList.Add_SelectedIndexChanged({ Update-Actions })
+$script:SongList.Add_KeyDown({
+    if ($_.KeyCode -eq "Delete") { Remove-SelectedSongs }
+    elseif ($_.Control -and $_.KeyCode -eq "Up") { Move-SelectedSongs "up"; $_.SuppressKeyPress = $true }
+    elseif ($_.Control -and $_.KeyCode -eq "Down") { Move-SelectedSongs "down"; $_.SuppressKeyPress = $true }
+})
+$script:ListBtn.Add_Click({ Show-ListPreview })
 $imageBtn.Add_Click({
     $dlg = New-Object Windows.Forms.OpenFileDialog
     $dlg.Filter = "Image|*.png;*.jpg;*.jpeg;*.webp;*.bmp|All|*.*"
     if ($dlg.ShowDialog() -ne "OK") { return }
     $script:ImageBox.Text = $dlg.FileName
     $script:WatchUrl = ""
-    Update-Summary
-    Update-Actions
+    if (Test-ClipMode) { Set-ClipTracks @() }
+    else { Update-Summary; Update-Actions }
+})
+$clipBtn.Add_Click({
+    $dlg = New-Object Windows.Forms.OpenFileDialog
+    $dlg.Multiselect = $true
+    $dlg.Filter = "Video|*.mp4;*.mov;*.mkv;*.webm;*.avi;*.m4v|All|*.*"
+    if ($dlg.ShowDialog() -ne "OK") { return }
+    $paths = @(Sort-AudioPaths @($dlg.FileNames))
+    if (-not $script:Ffprobe) {
+        Write-Log "ffprobe is missing, so the clip lengths cannot be read."
+        return
+    }
+    $tracks = @()
+    $i = 0
+    try {
+        foreach ($p in $paths) {
+            $dur = Get-MediaDuration $script:Ffprobe $p
+            $tracks += [pscustomobject]@{ Path = $p; Name = (Get-SongTitle $p $i); Seconds = $dur }
+            $i++
+        }
+    } catch {
+        Write-Log $_.Exception.Message
+        return
+    }
+    $script:ImageBox.Text = ""
+    Set-ClipTracks $tracks
+})
+$script:RemoveClipBtn.Add_Click({ Remove-SelectedClips })
+$script:ClipList.Add_SelectedIndexChanged({ Update-Actions })
+$script:ClipList.Add_KeyDown({
+    if ($_.KeyCode -eq "Delete") { Remove-SelectedClips }
 })
 $loadBtn.Add_Click({
     $dlg = New-Object Windows.Forms.OpenFileDialog
@@ -757,11 +1141,32 @@ $script:BlankLink.Add_LinkClicked({
     Write-Log (S "copied_blank")
     [Windows.Forms.MessageBox]::Show((S "blank_help"), (S "blank_title"), "OK", "Information") | Out-Null
 })
+function Import-PickedOAuthClient {
+    $dlg = New-Object Windows.Forms.OpenFileDialog
+    $dlg.Filter = "JSON|*.json|All|*.*"
+    $dlg.Title = S "client_pick"
+    if ($dlg.ShowDialog() -ne "OK") { return "cancel" }
+    $name = [IO.Path]::GetFileName($dlg.FileName)
+    if ($name -eq "token.json") { $name = "client.json" }
+    $dest = Join-Path $script:AppRoot $name
+    $srcFull = [IO.Path]::GetFullPath($dlg.FileName)
+    $destFull = [IO.Path]::GetFullPath($dest)
+    if ($srcFull -ne $destFull) {
+        Copy-Item -LiteralPath $dlg.FileName -Destination $dest -Force
+    }
+    $script:Client = Get-OAuthClient $script:AppRoot
+    if ($script:Client) { return "ok" }
+    return "bad"
+}
 $script:AddBtn.Add_Click({
+    $script:Client = Get-OAuthClient $script:AppRoot
     if (-not $script:Client) {
-        [Windows.Forms.MessageBox]::Show((S "client_steps"), (S "error_title"), "OK", "Information") | Out-Null
-        Start-Process explorer.exe $script:AppRoot
-        return
+        $picked = Import-PickedOAuthClient
+        if ($picked -eq "cancel") { return }
+        if ($picked -ne "ok") {
+            [Windows.Forms.MessageBox]::Show((S "client_bad"), (S "error_title"), "OK", "Information") | Out-Null
+            return
+        }
     }
     Start-Bg @{ Op = "auth"; Client = $script:Client }
 })
@@ -775,27 +1180,33 @@ $script:RemoveBtn.Add_Click({
     Run-Preflight
 })
 $script:BuildBtn.Add_Click({
-    if (-not (Test-Path -LiteralPath $script:AudioBox.Text) -or -not (Test-Path -LiteralPath $script:ImageBox.Text)) {
+    $clipMode = Test-ClipMode
+    $hasImage = $script:ImageBox.Text -and (Test-Path -LiteralPath $script:ImageBox.Text)
+    if (-not (Test-AudioReady) -or (-not $clipMode -and -not $hasImage)) {
         [Windows.Forms.MessageBox]::Show((S "need_files"), (S "error_title"), "OK", "Information") | Out-Null
         return
     }
-    if ((Get-FormatName) -eq "short" -and $script:AudioSeconds -gt 180 -and -not $script:TrimBox.Checked) {
+    if ((Get-FormatName) -eq "short" -and (Get-SourceSeconds) -gt 180 -and -not $script:TrimBox.Checked) {
         [Windows.Forms.MessageBox]::Show((S "need_trim"), (S "error_title"), "OK", "Information") | Out-Null
         return
     }
     $work = Join-Path $script:AppRoot "work"
+    $imageTicks = 0
+    if (-not $clipMode) { $imageTicks = (Get-Item -LiteralPath $script:ImageBox.Text).LastWriteTimeUtc.Ticks }
     Start-Bg @{
         Op = "mux"
         Ffmpeg = $script:Ffmpeg
-        Image = $script:ImageBox.Text
-        Audio = $script:AudioBox.Text
+        Image = $(if ($clipMode) { "" } else { $script:ImageBox.Text })
+        Audios = @($script:AudioFiles)
+        Clips = $(if ($clipMode) { @($script:ClipFiles) } else { @() })
         OutFile = (Join-Path $work "preview.mp4")
         ThumbFile = (Join-Path $work "thumb.jpg")
         Format = (Get-FormatName)
         Trim = [bool]$script:TrimBox.Checked
-        Duration = [double]$script:AudioSeconds
-        AudioTicks = (Get-Item -LiteralPath $script:AudioBox.Text).LastWriteTimeUtc.Ticks
-        ImageTicks = (Get-Item -LiteralPath $script:ImageBox.Text).LastWriteTimeUtc.Ticks
+        Duration = [double](Get-SourceSeconds)
+        AudioSig = (Get-AudioSignature)
+        ClipSig = (Get-ClipSignature)
+        ImageTicks = $imageTicks
     }
 })
 $script:UploadBtn.Add_Click({
@@ -813,8 +1224,7 @@ $script:UploadBtn.Add_Click({
     $shape = S "shape_video"
     if ((Get-FormatName) -eq "short") { $shape = S "shape_short" }
     $privacy = @("public", "unlisted", "private")[$script:PrivacyList.SelectedIndex]
-    $secs = $script:AudioSeconds
-    if ((Get-FormatName) -eq "short" -and $script:TrimBox.Checked) { $secs = [math]::Min($secs, $script:ShortMaxSeconds) }
+    $secs = Get-ActiveSeconds
     $body = (S "confirm_body") -f (Get-AccountLabel $account), $shape, $privacy, (Format-Clock $secs), (Format-ByteSize $script:Preview.Size), $parsed.Items.Count
     $answer = [Windows.Forms.MessageBox]::Show($body, (S "upload_confirm_title"), "YesNo", "Question")
     if ($answer -ne "Yes") { return }

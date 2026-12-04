@@ -22,7 +22,14 @@ try {
         }
         "mux" {
             Push-Msg "log" "Building the preview." $null
-            $null = Invoke-StillMux -Ffmpeg $Job.Ffmpeg -Image $Job.Image -Audio $Job.Audio -OutFile $Job.OutFile -ThumbFile $Job.ThumbFile -Format $Job.Format -TrimShort $Job.Trim -Duration $Job.Duration -Cancel $Cancel -ProcSlot $ProcSlot -Progress $Progress
+            $clips = @(@($Job.Clips) | Where-Object { $_ })
+            $audios = @(@($Job.Audios) | Where-Object { $_ })
+            if ($audios.Count -eq 0 -and $Job.Audio) { $audios = @($Job.Audio) }
+            if ($clips.Count -gt 0) {
+                $null = Invoke-ClipJoin -Ffmpeg $Job.Ffmpeg -Clips $clips -Audios $audios -OutFile $Job.OutFile -ThumbFile $Job.ThumbFile -Format $Job.Format -TrimShort $Job.Trim -Duration $Job.Duration -Cancel $Cancel -ProcSlot $ProcSlot -Progress $Progress
+            } else {
+                $null = Invoke-StillMux -Ffmpeg $Job.Ffmpeg -Image $Job.Image -Audios $audios -OutFile $Job.OutFile -ThumbFile $Job.ThumbFile -Format $Job.Format -TrimShort $Job.Trim -Duration $Job.Duration -Cancel $Cancel -ProcSlot $ProcSlot -Progress $Progress
+            }
             $size = (Get-Item -LiteralPath $Job.OutFile).Length
             Push-Msg "log" ("Preview ready. " + (Format-ByteSize $size)) $null
             Push-Msg "preview" "" ([pscustomobject]@{
@@ -31,9 +38,9 @@ try {
                 Size  = $size
                 Format = $Job.Format
                 Trim = [bool]$Job.Trim
-                Audio = $Job.Audio
+                AudioSig = $Job.AudioSig
+                ClipSig = $Job.ClipSig
                 Image = $Job.Image
-                AudioTicks = $Job.AudioTicks
                 ImageTicks = $Job.ImageTicks
             })
         }

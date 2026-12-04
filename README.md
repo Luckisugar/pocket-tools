@@ -8,7 +8,7 @@ Small, self-contained utilities I don't want to lose. Each tool lives in its own
 | [Heic-Converter](./Heic-Converter) | Convert iPhone HEIC/HEIF photos to JPG/PNG/WebP |
 | [WinBootTruth](./WinBootTruth) | See what really starts with Windows. |
 | [PdfSwap](./PdfSwap) | Find text in a PDF and swap only that. |
-| [BlankCast](./BlankCast) | Still-image YouTube uploader. Blank title, chapters from the song list. |
+| [BlankCast](./BlankCast) | YouTube uploader. Still image or looping silent clips, blank title, chapters from the song list. |
 | [KeyPop](./KeyPop) | On-screen WASD and mouse bar for a livestream. |
 | [WinEQ](./WinEQ) | System-wide graphic equalizer for Windows 11. Uses Equalizer APO. |
 | [SunoFile](./SunoFile) | Save Suno songs from a link. |
