@@ -1,0 +1,11 @@
+songs/
+last-error.txt
+ui-language.txt
+output-folder.txt
+ffmpeg-path.txt
+*.lnk
+*.mp3
+*.m4a
+*.wav
+*.jpeg
+*.jpg
